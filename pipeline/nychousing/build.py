@@ -178,6 +178,7 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
 
 
 NEAR_CELL_FT = 5280  # nearby files: 1-mile grid cells in NY State Plane feet (EPSG:2263)
+NEAR_CAP_FT = 100  # §5 room to grow near an address: floor area summed on a 100-ft grid
 
 
 def write_nearby(con) -> dict:
@@ -239,6 +240,21 @@ def write_nearby(con) -> dict:
                 pt["stage"] = metrics.STAGES[pt.pop("status_code")][0]
             key = f"{int(pt['x'] // NEAR_CELL_FT)}_{int(pt['y'] // NEAR_CELL_FT)}"
             cells.setdefault(key, {k: [] for k in kinds})[kind].append(pt)
+    # §5 room to grow within the radius: built and allowed floor area of capacity-eligible lots,
+    # summed per 100-ft grid square (by lot center) as [gx, gy, built, allowed, lots]; the browser
+    # keeps squares whose center is within the radius. Same formula as a neighborhood (§3).
+    cap = con.execute(
+        f"""
+        SELECT CAST(floor(x_2263 / {NEAR_CAP_FT}) AS INTEGER) AS gx, CAST(floor(y_2263 / {NEAR_CAP_FT}) AS INTEGER) AS gy,
+               CAST(round(sum(built_area)) AS BIGINT), CAST(round(sum(allowed_std_area)) AS BIGINT), count(*)
+        FROM lot_metrics WHERE capacity_eligible AND x_2263 IS NOT NULL
+        GROUP BY 1, 2
+        """
+    ).fetchall()
+    counts["capacity_squares"] = len(cap)
+    for gx, gy, built, allowed, n in cap:
+        key = f"{int(gx * NEAR_CAP_FT // NEAR_CELL_FT)}_{int(gy * NEAR_CAP_FT // NEAR_CELL_FT)}"
+        cells.setdefault(key, {k: [] for k in kinds}).setdefault("capacity", []).append([gx, gy, built, allowed, n])
     out = WEB_DATA / "near"
     if out.exists():
         shutil.rmtree(out)
@@ -247,7 +263,7 @@ def write_nearby(con) -> dict:
         (out / f"{key}.json").write_text(json.dumps(c, separators=(",", ":")))
     size = sum(f.stat().st_size for f in out.iterdir())
     print(f"  nearby: {len(cells)} cells, {size / 1e6:.1f} MB, points {counts}")
-    return {"cell_ft": NEAR_CELL_FT, "points": counts}
+    return {"cell_ft": NEAR_CELL_FT, "capacity_ft": NEAR_CAP_FT, "points": counts}
 
 
 def main(argv: list[str]) -> None:
@@ -345,7 +361,7 @@ def main(argv: list[str]) -> None:
         "underused_categories": metrics.UNDERUSED_CATEGORIES,
         # lot polygons on R2 (D11); null until R2_PUBLIC_URL is set, and the map falls back to dots
         "tiles": (
-            {"url": tiles.tiles_url(), "min_zoom": tiles.MIN_ZOOM, "lots_url": tiles.lots_url(),
+            {"url": tiles.tiles_url(), "min_zoom": tiles.MIN_ZOOM, "block_min_zoom": tiles.BLOCK_MIN_ZOOM, "lots_url": tiles.lots_url(),
              "lot_bucket": tiles.LOT_BUCKET}
             if tiles.tiles_url() else None
         ),

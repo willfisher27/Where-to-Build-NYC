@@ -106,11 +106,17 @@ def test_nearby_cells_hold_their_own_points():
     meta_path = WEB_DATA / "meta.json"
     if not folder.exists():
         pytest.skip("run `make build` first")
-    cell = json.loads(meta_path.read_text())["nearby"]["cell_ft"]
-    totals = {k: 0 for k in json.loads(meta_path.read_text())["nearby"]["points"]}
+    near = json.loads(meta_path.read_text())["nearby"]
+    cell, sq = near["cell_ft"], near["capacity_ft"]
+    totals = {k: 0 for k in near["points"]}
     for f in folder.glob("*.json"):
         cx, cy = map(int, f.stem.split("_"))
         for kind, pts in json.loads(f.read_text()).items():
+            if kind == "capacity":  # [gx, gy, built, allowed, lots] on the 100-ft grid
+                totals["capacity_squares"] += len(pts)
+                for gx, gy, *_ in pts:
+                    assert gx * sq // cell == cx and gy * sq // cell == cy, (f.name, gx, gy)
+                continue
             totals[kind] += len(pts)
             for p in pts:
                 assert int(p["x"] // cell) == cx and int(p["y"] // cell) == cy, (f.name, p)
@@ -139,6 +145,31 @@ def test_nearby_half_mile_around_1_java_st():
     assert len(found["pipeline"]) == pytest.approx(81, abs=15)
     # 29 before D24; 9 Greenpoint Landing parcels (one 34-lot combined site, 95% built) now drop out
     assert len(found["underused"]) == pytest.approx(20, abs=8)
+
+
+def test_nearby_room_to_grow_matches_exact_lots(con):
+    """§5: the 100-ft grid squares in near/*.json give nearly the same % built within ½ mile of
+    1 Java St as an exact per-lot query (1,439 lots, 67.3% on 2026-12-13)."""
+    folder, metrics_path = WEB_DATA / "near", PROCESSED / "lot_metrics.parquet"
+    if not folder.exists() or not metrics_path.exists():
+        pytest.skip("run `make build` first")
+    x, y, r = 994892, 205717, 2640
+    meta = json.loads((WEB_DATA / "meta.json").read_text())["nearby"]
+    cell, sq = meta["cell_ft"], meta["capacity_ft"]
+    built = allowed = lots = 0
+    for cx in range((x - r) // cell, (x + r) // cell + 1):
+        for cy in range((y - r) // cell, (y + r) // cell + 1):
+            f = folder / f"{cx}_{cy}.json"
+            for gx, gy, b, a, n in json.loads(f.read_text()).get("capacity", []) if f.exists() else []:
+                if (((gx + 0.5) * sq - x) ** 2 + ((gy + 0.5) * sq - y) ** 2) ** 0.5 <= r:
+                    built, allowed, lots = built + b, allowed + a, lots + n
+    exact_lots, exact_pct = con.execute(
+        f"""SELECT count(*), sum(built_area) / sum(allowed_std_area) FROM '{metrics_path}'
+            WHERE capacity_eligible AND x_2263 IS NOT NULL
+              AND sqrt((x_2263 - {x}) ^ 2 + (y_2263 - {y}) ^ 2) <= {r}"""
+    ).fetchall()[0]
+    assert lots == pytest.approx(exact_lots, rel=0.02)
+    assert built / allowed == pytest.approx(exact_pct, abs=0.01)
 
 
 def test_pluto_true_false_flags_parsed(con):

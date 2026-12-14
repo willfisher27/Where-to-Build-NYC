@@ -2,7 +2,7 @@
 // 1-mile grid files on the site, distances in NY State Plane feet (EPSG:2263).
 import { dataUrl } from './data'
 import type { GeocodeMatch, GeocodeResult } from './geocode-types'
-import type { LotDetail, Meta, NearbyCell } from './types'
+import type { LotDetail, Meta, NearbyCell, NearbyFile } from './types'
 
 export type { GeocodeMatch }
 
@@ -52,13 +52,24 @@ export async function loadNearby(meta: Meta, x: number, y: number, radiusFt: num
       const r = await fetch(dataUrl(`near/${k}.json`))
       // cells with no points don't exist (the static host may answer with the app page)
       if (!r.ok || !r.headers.get('content-type')?.includes('json')) return null
-      return (await r.json()) as NearbyCell
+      return (await r.json()) as NearbyFile
     }),
   )
   const kinds = ['pipeline', 'recent', 'underused', 'rezoning', 'affordable', 'zoning_lot'] as const
-  const out: NearbyCell = { pipeline: [], recent: [], underused: [], rezoning: [], affordable: [], zoning_lot: [] }
+  const out: NearbyCell = {
+    pipeline: [], recent: [], underused: [], rezoning: [], affordable: [], zoning_lot: [],
+    capacity: { built: 0, allowed: 0, lots: 0 },
+  }
+  const sq = meta.nearby.capacity_ft ?? 100
   for (const c of cells) {
     if (!c) continue
+    // grid squares whose center is within the radius (methodology §5)
+    for (const [gx, gy, built, allowed, lots] of c.capacity ?? []) {
+      if (Math.hypot((gx + 0.5) * sq - x, (gy + 0.5) * sq - y) > radiusFt) continue
+      out.capacity.built += built
+      out.capacity.allowed += allowed
+      out.capacity.lots += lots
+    }
     for (const kind of kinds) {
       for (const p of c[kind] ?? []) {
         const dist = Math.hypot(p.x - x, p.y - y)

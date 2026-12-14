@@ -87,7 +87,7 @@ h3.chart-title { font-size: 14px; color: var(--text-secondary); font-weight: 600
 .tooltip-help { color: var(--text-secondary); display: block !important; }
 
 .stat-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
-.stat { flex: 1 1 200px; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; }
+.stat { flex: 1 1 170px; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; }
 .stat-label { font-size: 13px; color: var(--text-secondary); }
 .stat-value { font-size: 26px; font-weight: 600; }
 .stat-sub { font-size: 13px; color: var(--text-secondary); }
@@ -223,3 +223,7 @@ a.badge-link:hover { text-decoration: underline; }
 .mode-button { align-self: flex-start; font-weight: 600; padding: 8px 16px; border-radius: 6px; background: var(--text-primary); color: var(--surface); text-decoration: none; }
 .mode-button:hover { opacity: .9; }
 @media (max-width: 600px) { .hero h1 { font-size: 30px; } .home { padding-top: 24px; } }
+
+/* address page: link from the headline down to the lot details */
+.see-more { font-size: 15px; white-space: nowrap; }
+.disclaimer-short { font-size: 13px; color: var(--text-secondary); margin: 4px 0 0; }

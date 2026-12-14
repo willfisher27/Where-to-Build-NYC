@@ -1,5 +1,6 @@
 import { fmtInt, fmtPct, fmtSqft } from '../format'
 import type { Meta, Neighborhood } from '../types'
+import { jumpTo } from '../jump'
 import { GapsNote, Source } from './Common'
 
 export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta; citywidePct: number }) {
@@ -77,7 +78,7 @@ export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta
         <li>Parks, cemeteries, transportation and utility sites, and NYCHA developments are left out.</li>
         <li>
           Rezonings approved after {meta.releases.pluto.source_dates.zoning} aren't reflected yet; see{' '}
-          <a href="#zoning">Zoning changes</a>.
+          <a href="#zoning" onClick={(e) => jumpTo(e, 'zoning')}>Zoning changes</a>.
         </li>
         <li>Lots combined into one zoning lot, or that sold unused floor area to a neighbor, are counted lot by lot.</li>
         <li><strong>Not legal advice.</strong> These are estimates, not a zoning determination. Check ZoLa or a professional before acting.</li>

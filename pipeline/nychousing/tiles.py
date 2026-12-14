@@ -40,12 +40,13 @@ from .download import _load_env
 from .stage import connect, latest_raw
 
 TILES_DIR = PROCESSED / "tiles"
-MIN_ZOOM = 13  # below this, tippecanoe would have to drop lots; the map shows dots instead
+MIN_ZOOM = 13  # lots layer: below this, tippecanoe would have to drop lots
+BLOCK_MIN_ZOOM = 10  # blocks layer (zooms 10-12): each tax block shaded as a whole, so the map is never blank
 LOT_BUCKET = 20  # tax blocks per lot-detail file (~1,900 files, ~25 KB gzipped each)
 
 # Bump when tile fields, lot-detail fields or capacity formulas change, so new names are used
 # (old ones are cached as immutable).
-LOTS_SCHEMA = 5
+LOTS_SCHEMA = 6  # 6: 'c' not-counted category on lots + 'blocks' layer for low zooms
 
 LOT_COLUMNS = [
     "address", "nta2020", "landuse", "bldgclass", "ownertype",
@@ -60,6 +61,17 @@ LOT_COLUMNS = [
     "flag_ltdheight", "flag_splitzone",
     "latitude", "longitude", "x_2263", "y_2263",
 ]
+
+
+# Map category for lots with no % (tile property 'c'; web/src/theme.ts NOT_COUNTED). 0 = counted.
+NOT_COUNTED_SQL = """CASE
+    WHEN m.capacity_eligible THEN 0
+    WHEN m.bbl IS NULL THEN 4                                   -- polygon with no PLUTO record
+    WHEN m.zonedist1 = 'PARK' OR m.capacity_excluded_use THEN 2  -- parks, transportation, utilities
+    WHEN NOT coalesce(m.housing_allowed, false) THEN 1          -- zoning doesn't allow housing
+    WHEN m.is_nycha THEN 3                                      -- public housing (NYCHA)
+    ELSE 4                                                      -- building size unknown, or no lot area
+END"""
 
 
 def version() -> str:
@@ -115,6 +127,8 @@ def build_tiles() -> Path:
             lpad(CAST(CAST(p.BBL AS BIGINT) AS VARCHAR), 10, '0') AS bbl,
             CASE WHEN m.housing_allowed THEN 1 ELSE 0 END AS h,
             CASE WHEN m.capacity_eligible THEN CAST(round(100 * m.pct_built_std) AS INTEGER) END AS p,
+            {NOT_COUNTED_SQL} AS c,
+            m.capacity_eligible AS e, m.built_area AS ba, m.allowed_std_area AS aa, m.lotarea AS la,
             m.zonedist1 AS z,
             m.nta2020 AS n,
             ST_Transform(p.geom, 'EPSG:2263', 'EPSG:4326') AS geom
@@ -126,20 +140,61 @@ def build_tiles() -> Path:
     print(f"  {n:,} polygons ({unmatched:,} without a PLUTO match)")
     if seq.exists():
         seq.unlink()
-    con.execute(f"COPY tile_lots TO '{seq}' WITH (FORMAT GDAL, DRIVER 'GeoJSONSeq')")
+    con.execute(f"COPY (SELECT bbl, h, p, c, z, n, geom FROM tile_lots) TO '{seq}' WITH (FORMAT GDAL, DRIVER 'GeoJSONSeq')")
+
+    # §3 low-zoom view: each tax block dissolved, shaded by the same floor-area-weighted % as a
+    # neighborhood (built / allowed over capacity-eligible lots). Blocks with no counted lot take
+    # the not-counted category covering most of their land; n = NTA covering most of the block.
+    print("Dissolving tax blocks for zooms 10-12…")
+    con.execute(
+        """
+        CREATE TABLE tile_blocks AS
+        WITH lots AS (SELECT *, left(bbl, 6) AS blk, coalesce(la, ST_Area(ST_Transform(geom, 'EPSG:4326', 'EPSG:2263'))) AS area
+                      FROM tile_lots)
+        SELECT
+            blk AS b,
+            CAST(round(100 * sum(ba) FILTER (WHERE e) / nullif(sum(aa) FILTER (WHERE e), 0)) AS INTEGER) AS p,
+            CASE WHEN coalesce(sum(aa) FILTER (WHERE e), 0) = 0 THEN arg_max(c, area) FILTER (WHERE c > 0) END AS c,
+            arg_max(n, area) AS n,
+            ST_SimplifyPreserveTopology(ST_Union_Agg(ST_MakeValid(geom)), 0.00001) AS geom
+        FROM lots GROUP BY blk
+        """
+    )
+    blocks_seq = TILES_DIR / "blocks.geojsonl"
+    con.execute(f"COPY tile_blocks TO '{blocks_seq}' WITH (FORMAT GDAL, DRIVER 'GeoJSONSeq')")
+    print(f"  {con.execute('SELECT count(*) FROM tile_blocks').fetchone()[0]:,} blocks")
 
     print("Running tippecanoe…")
+    lots_pm, blocks_pm = TILES_DIR / "lots-only.pmtiles", TILES_DIR / "blocks-only.pmtiles"
     subprocess.run(
         [
-            "tippecanoe", "-o", str(out), "--force", "--quiet",
-            "-l", "lots", "-n", f"NYC tax lots (MapPLUTO {RELEASES['pluto']['version']})",
-            "-Z", str(MIN_ZOOM), "-z", "15",
+            "tippecanoe", "-o", str(lots_pm), "--force", "--quiet",
+            "-l", "lots", "-Z", str(MIN_ZOOM), "-z", "15",
             "--drop-smallest-as-needed", "--simplification=4",
             "--no-tile-stats", "-P", str(seq),
         ],
         check=True,
     )
-    seq.unlink()
+    # blocks: never dropped (a missing block would blink in and out as you zoom)
+    subprocess.run(
+        [
+            "tippecanoe", "-o", str(blocks_pm), "--force", "--quiet",
+            "-l", "blocks", "-Z", str(BLOCK_MIN_ZOOM), "-z", str(MIN_ZOOM - 1),
+            "--no-feature-limit", "--no-tile-size-limit", "--simplification=2",
+            "--no-tile-stats", "-P", str(blocks_seq),
+        ],
+        check=True,
+    )
+    subprocess.run(
+        [
+            "tile-join", "-o", str(out), "--force", "--quiet", "--no-tile-size-limit", "--no-tile-stats",
+            "-n", f"NYC tax lots and blocks (MapPLUTO {RELEASES['pluto']['version']})",
+            str(lots_pm), str(blocks_pm),
+        ],
+        check=True,
+    )
+    for f in (seq, blocks_seq, lots_pm, blocks_pm):
+        f.unlink()
     print(f"  {out.relative_to(REPO)}: {out.stat().st_size / 1e6:.0f} MB")
     return out
 

@@ -15,8 +15,8 @@ export interface Meta {
     housingdb: { version: string; covers_through: string }
     dobnow: { filed_after: string }
   }
-  tiles: { url: string; min_zoom: number; lots_url: string; lot_bucket: number } | null
-  nearby: { cell_ft: number; points: Record<string, number> }
+  tiles: { url: string; min_zoom: number; block_min_zoom?: number; lots_url: string; lot_bucket: number } | null
+  nearby: { cell_ft: number; capacity_ft?: number; points: Record<string, number> }
   underused_categories: Record<UnderusedKey, string>
   fast_track: { cdtas: string[]; announced: string; effective: string; through: string; source: string }
   rezonings: { since: string; project_url: string; projects: number; approved: number }
@@ -308,4 +308,8 @@ export interface NearbyCell {
   rezoning: NearRezoning[]
   affordable: NearAffordable[]
   zoning_lot: NearZoningLot[]
+  /** §5 room to grow within the radius: capacity-eligible lots, summed (from 100-ft grid squares) */
+  capacity: { built: number; allowed: number; lots: number }
 }
+/** raw near/X_Y.json: capacity squares are [gx, gy, built, allowed, lots] on a capacity_ft grid */
+export type NearbyFile = Omit<NearbyCell, 'capacity'> & { capacity?: [number, number, number, number, number][] }

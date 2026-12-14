@@ -13,9 +13,11 @@ import {
   recallMatch,
 } from '../lookup'
 import { BASEMAP, maplibregl, popup } from '../maplibre'
+import { ROOM_LEGEND, addRoomLayers, showRoom } from '../roomLayer'
 import { STAGE_COLOR, UNDERUSED_GROUP, UNDERUSED_GROUP_COLOR, UNDERUSED_GROUP_LABEL } from '../theme'
 import type { LotDetail, Meta, NearAffordable, NearRezoning, NearZoningLot, NearbyCell, NtaIndexRow, StageKey } from '../types'
 import { FastTrackNote, REZONING_STAGE, zapUrl } from './ZoningChanges'
+import { jumpTo } from '../jump'
 import { GapsNote, Legend, Source } from './Common'
 
 const STAGE_LABEL: Record<StageKey, string> = {
@@ -98,7 +100,7 @@ export function AddressView({ bbl, meta, index }: { bbl: string; meta: Meta; ind
           street, bridge, or park). We can still show what's coming nearby.
         </p>
       )}
-      {detail && <LotSummary lot={detail} nearby={nearby} meta={meta} />}
+      {detail && <LotSummary part="head" lot={detail} nearby={nearby} meta={meta} />}
 
       {x == null || lat == null || lon == null ? (
         lot.state === 'done' && <p className="note">We don't have a location for this lot, so we can't show what's nearby.</p>
@@ -115,9 +117,17 @@ export function AddressView({ bbl, meta, index }: { bbl: string; meta: Meta; ind
             ))}
           </fieldset>
           {near.state === 'error' && <p role="alert">We couldn't load nearby projects. Please try again.</p>}
-          <NearbyStats near={nearby} radiusMi={radiusMi} />
+          <NearbyStats near={nearby} radiusMi={radiusMi} meta={meta} />
           <AddressMap lat={lat} lon={lon} bbl={bbl} radiusFt={radiusMi * FEET_PER_MILE} near={nearby} tiles={meta.tiles} />
-          {nearby && <NearbyTables near={nearby} meta={meta} radiusMi={radiusMi} />}
+        </section>
+      )}
+
+      {detail && <LotSummary part="details" lot={detail} nearby={nearby} meta={meta} />}
+
+      {x != null && lat != null && lon != null && (
+        <section id="nearby-lists" aria-labelledby="nearby-lists-h">
+          <h2 id="nearby-lists-h">Projects and lots nearby</h2>
+          {nearby ? <NearbyTables near={nearby} meta={meta} radiusMi={radiusMi} /> : <p aria-live="polite">Loading…</p>}
           <GapsNote>
             <li>
               Distances are straight-line from the center of the lot, not walking distance. Projects without a mapped
@@ -133,7 +143,8 @@ export function AddressView({ bbl, meta, index }: { bbl: string; meta: Meta; ind
           <Source>
             Sources: City Planning Housing Database {meta.releases.housingdb.version}; Department of Buildings DOB NOW
             filings after {fmtDate(meta.releases.dobnow.filed_after)}; City Planning PLUTO {meta.releases.pluto.version}.
-            Addresses matched with NYC Geoclient. We don't keep a record of the addresses you look up.
+            Addresses matched with NYC Geoclient. We don't keep a record of the addresses you look up. Room to grow
+            nearby: PLUTO {meta.releases.pluto.version}, lots counted by their center (to within about 70 feet).
           </Source>
         </section>
       )}
@@ -188,7 +199,17 @@ function overNote(lot: LotDetail, aff: NearAffordable | undefined, site: NearZon
   ].join('')
 }
 
-function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell | null; meta: Meta }) {
+function LotSummary({
+  part,
+  lot,
+  nearby,
+  meta,
+}: {
+  part: 'head' | 'details'
+  lot: LotDetail
+  nearby: NearbyCell | null
+  meta: Meta
+}) {
   const districts = [lot.zonedist1, lot.zonedist2, lot.zonedist3, lot.zonedist4].filter(Boolean).join(', ')
   const overlays = [lot.overlay1, lot.overlay2].filter(Boolean).join(', ')
   const special = [lot.spdist1, lot.spdist2, lot.spdist3].filter(Boolean).join(', ')
@@ -240,10 +261,23 @@ function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell 
     headline = <>We don't estimate room to grow for this kind of lot (for example, transportation, utilities, or open space).</>
   }
 
+  if (part === 'head')
+    return (
+      <section id="lot" aria-labelledby="lot-zoning-h">
+        <h2 id="lot-zoning-h">What zoning allows on this lot</h2>
+        <p className="lede">
+          {headline}{' '}
+          <a className="see-more" href="#lot-details" onClick={(e) => jumpTo(e, 'lot-details')}>
+            See more about this lot ↓
+          </a>
+        </p>
+        <p className="disclaimer-short">An estimate, not a zoning determination or legal advice.</p>
+      </section>
+    )
+
   return (
-    <section id="lot" aria-labelledby="lot-zoning-h">
-      <h2 id="lot-zoning-h">What zoning allows on this lot</h2>
-      <p className="lede">{headline}</p>
+    <section id="lot-details" aria-labelledby="lot-details-h">
+      <h2 id="lot-details-h">About this lot</h2>
       {(onLot.underused || onLot.pipeline.length > 0 || onLot.recent.length > 0 || onLot.rezoning.length > 0 || fastTrack || onLot.site) && (
         <ul className="lot-tags">
           {onLot.site && (
@@ -286,7 +320,11 @@ function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell 
           )}
           {onLot.underused && (
             <li>
-              On our <a href="#underused-near">underused lots</a> list:{' '}
+              On our{' '}
+              <a href="#underused-near" onClick={(e) => jumpTo(e, 'underused-near')}>
+                underused lots
+              </a>{' '}
+              list:{' '}
               {meta.underused_categories[onLot.underused.category]}.
             </li>
           )}
@@ -399,7 +437,7 @@ function LotSummary({ lot, nearby, meta }: { lot: LotDetail; nearby: NearbyCell 
   )
 }
 
-function NearbyStats({ near, radiusMi }: { near: NearbyCell | null; radiusMi: number }) {
+function NearbyStats({ near, radiusMi, meta }: { near: NearbyCell | null; radiusMi: number; meta: Meta }) {
   const sum = (xs: { units: number }[]) => xs.reduce((a, p) => a + p.units, 0)
   const r = radiusMi === 0.25 ? '¼ mile' : radiusMi === 0.5 ? '½ mile' : '1 mile'
   return (
@@ -418,6 +456,16 @@ function NearbyStats({ near, radiusMi }: { near: NearbyCell | null; radiusMi: nu
         <span className="stat-label">Underused lots within {r}</span>
         <span className="stat-value">{near ? fmtInt(near.underused.length) : '…'}</span>
         <span className="stat-sub">where housing is allowed</span>
+      </div>
+      <div className="stat">
+        <span className="stat-label">Room to grow within {r}</span>
+        <span className="stat-value">
+          {near ? (near.capacity.allowed > 0 ? fmtPct(near.capacity.built / near.capacity.allowed) : '—') : '…'}
+        </span>
+        <span className="stat-sub">
+          of allowed floor area built, on {near ? fmtInt(near.capacity.lots) : '…'} lots (citywide{' '}
+          {fmtPct(meta.citywide.pct_built_std)})
+        </span>
       </div>
     </div>
   )
@@ -562,7 +610,7 @@ function NearbyTables({ near, meta, radiusMi }: { near: NearbyCell; meta: Meta; 
   )
 }
 
-type MapLayer = 'pipeline' | 'underused'
+type MapLayer = 'pipeline' | 'underused' | 'capacity'
 
 function AddressMap({
   lat,
@@ -584,6 +632,7 @@ function AddressMap({
   const [loaded, setLoaded] = useState<maplibregl.Map | null>(null)
   const [failed, setFailed] = useState(false)
   const [layer, setLayer] = useState<MapLayer>('pipeline')
+  const [zoom, setZoom] = useState(14)
 
   useEffect(() => {
     if (!el.current) return
@@ -604,6 +653,7 @@ function AddressMap({
     }
     current.current = m
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+    m.on('zoomend', () => setZoom(m.getZoom()))
     m.on('load', () => {
       const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
       m.addSource('radius', { type: 'geojson', data: empty })
@@ -611,6 +661,7 @@ function AddressMap({
       m.addLayer({ id: 'radius-line', type: 'line', source: 'radius', paint: { 'line-color': '#191919', 'line-width': 1.5, 'line-dasharray': [2, 1] } })
       if (tiles) {
         m.addSource('lots', { type: 'vector', url: `pmtiles://${tiles.url}`, promoteId: 'bbl' })
+        addRoomLayers(m, tiles)
         m.addLayer({
           id: 'this-lot', type: 'fill', source: 'lots', 'source-layer': 'lots',
           filter: ['==', ['get', 'bbl'], bbl],
@@ -709,6 +760,8 @@ function AddressMap({
     m.setLayoutProperty('pipeline', 'visibility', layer === 'pipeline' ? 'visible' : 'none')
     m.setLayoutProperty('recent', 'visibility', layer === 'pipeline' ? 'visible' : 'none')
     m.setLayoutProperty('underused', 'visibility', layer === 'underused' ? 'visible' : 'none')
+    showRoom(m, layer === 'capacity')
+    setZoom(m.getZoom())
   }, [loaded, near, layer, lat, lon, radiusFt])
 
   const legend =
@@ -717,10 +770,12 @@ function AddressMap({
           ...(Object.keys(STAGE_LABEL) as StageKey[]).map((k) => ({ label: STAGE_LABEL[k], color: STAGE_COLOR[k] })),
           { label: 'Recent filing (not yet verified)', color: STAGE_COLOR.under_review, ring: true },
         ]
-      : (Object.keys(UNDERUSED_GROUP_LABEL) as (keyof typeof UNDERUSED_GROUP_LABEL)[]).map((k) => ({
-          label: UNDERUSED_GROUP_LABEL[k],
-          color: UNDERUSED_GROUP_COLOR[k],
-        }))
+      : layer === 'capacity'
+        ? ROOM_LEGEND
+        : (Object.keys(UNDERUSED_GROUP_LABEL) as (keyof typeof UNDERUSED_GROUP_LABEL)[]).map((k) => ({
+            label: UNDERUSED_GROUP_LABEL[k],
+            color: UNDERUSED_GROUP_COLOR[k],
+          }))
 
   return (
     <div className="map-block">
@@ -732,6 +787,11 @@ function AddressMap({
         <label>
           <input type="radio" name="addr-layer" checked={layer === 'underused'} onChange={() => setLayer('underused')} /> Underused lots
         </label>
+        {tiles && (
+          <label>
+            <input type="radio" name="addr-layer" checked={layer === 'capacity'} onChange={() => setLayer('capacity')} /> Room to grow
+          </label>
+        )}
       </fieldset>
       {failed && (
         <p className="map-fallback" role="status">
@@ -740,7 +800,15 @@ function AddressMap({
       )}
       <div ref={el} hidden={failed} className="map" role="region" aria-label="Map around this address. The same information is in the tables below." />
       <Legend items={[{ label: 'This address', color: '#191919' }, ...legend]} />
-      <p className="source">Dashed circle: the distance you picked. Larger dots = more homes or more unbuilt floor area. Tap a dot for details.</p>
+      {layer === 'capacity' && tiles && zoom < tiles.min_zoom && loaded && (
+        <p className="map-hint" role="status">Showing whole blocks. Zoom in to see each lot.</p>
+      )}
+      <p className="source">
+        Dashed circle: the distance you picked.{' '}
+        {layer === 'capacity'
+          ? 'Each lot (or, zoomed out, each block) is shaded by how much of the floor area zoning allows is already built; darker = more room left. This is an estimate, not a zoning determination. Tap a lot for details.'
+          : 'Larger dots = more homes or more unbuilt floor area. Tap a dot for details.'}
+      </p>
     </div>
   )
 }

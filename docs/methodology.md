@@ -112,7 +112,9 @@ std_FAR   = max(ResidFAR, wide_frac × wide + (1 − wide_frac) × narrow)
   - Lot page: says the lot is combined with which lots and gives `site_pct`; when the lot alone reads over 110% but the site is at or under 110%, that is the explanation shown.
   - Documents say which lots are combined, not how much floor area moved, and older combinations may not be in ACRIS's electronic records.
 
-**Lot map ("Room to grow"):** each lot polygon in the selected neighborhood (MapPLUTO, from zoom 13) is shaded by its own `pct_built_std`, binned: under 25%, 25–50%, 50–75%, 75–100%, at or over 100%. Darker means more of the allowed floor area is still unbuilt. Lots that aren't capacity-eligible (no housing allowed, parks, NYCHA, excluded uses, unknown area) are gray. Below zoom 13 the lots aren't drawn, since tiles at that zoom would have to drop lots.
+**Lot map ("Room to grow"):** from zoom 13, each lot polygon (MapPLUTO) is shaded by its own `pct_built_std`, binned: under 25%, 25–50%, 50–75%, 75–100%, at or over 100%. Darker means more of the allowed floor area is still unbuilt. The neighborhood map shows only the selected neighborhood's lots; the address map shows every lot.
+- **Lots with no %** get a solid color by reason (tile property `c`, checked in this order): parks, transportation and utilities (`ZoneDist1 = 'PARK'` or an excluded use: land use 07/09, `BldgClass` Z7/Z8/Z9/Y5, or not on the MapPLUTO base map); housing not allowed by zoning (`ResidFAR = 0`, mostly manufacturing districts); public housing (NYCHA); building size unknown (or no lot area, or a polygon with no PLUTO record). The colors are distinct from the blue ramp and from each other for protan, deutan and tritan color vision (OKLab ΔE ≥ 6.9); map popups also name the reason in words.
+- **Zooms 10–12: whole tax blocks.** Tiles at those zooms would have to drop small lots, which made the layer vanish and reappear as you zoomed. Instead, lots are dissolved into their tax block (BBL borough + block) and the block is shaded by `Σ built_area / Σ allowed_std_area` over its capacity-eligible lots, the same formula as a neighborhood. A block with no counted lot takes the reason covering most of its land. A block belongs to the neighborhood covering most of its area, so a few blocks on a boundary show on one side only. The map says "Showing whole blocks" until you zoom in.
 
 **UI language:** "This neighborhood has built X% of the floor area its zoning allows." Never "X more homes could be built" without a labeled unit-size assumption.
 
@@ -151,9 +153,11 @@ Community gardens are already out: PLUTO reclassifies GreenThumb gardens on vaca
    - Housing Database jobs with status 1–4 and net units ≠ 0 (same set as §2's project list).
    - Recent DOB NOW filings (§2 recent layer).
    - Underused lots (§4), using each lot's PLUTO point.
+   - **Room to grow nearby:** `Σ built_area / Σ allowed_std_area` over capacity-eligible lots within the radius (same formula as a neighborhood, §3). To keep the files small, lots are summed onto a 100-ft grid (by lot point) and a grid square counts if its center is within the radius, so a lot near the edge can be off by up to ~70 ft. Checked against an exact per-lot query for ½ mile around 1 Java St: 1,439 lots, 67.3% exact vs 1,433 lots, 67% from the grid. Shown with the citywide figure for comparison; the address map has the same "Room to grow" layer as the neighborhood map.
    Points without coordinates are left out. Totals are sums of net units of the listed projects.
 5. **On this lot:** if the lot itself is on the underused list or has a pipeline/recent job (same BBL), say so.
 6. Show the zoning disclaimer ("an estimate, not a zoning determination or legal advice") and a link to ZoLa.
+7. **Page order:** the % built headline (with any over-limit explanation) and a short disclaimer come first, with a "See more about this lot" link; then nearby stats and the map; then the lot details (zoning, floor area, flags, full disclaimer); then the nearby tables.
 
 ## 6. Zoning changes
 Explains where §3's allowed floor area may be out of date or about to change. No floor area or home counts are estimated for rezonings.

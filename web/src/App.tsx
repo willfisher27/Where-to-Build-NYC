@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import type { MouseEvent } from 'react'
 import { Acknowledgements } from './components/Acknowledgements'
 import { AddressSearch } from './components/AddressSearch'
 import { AddressView } from './components/AddressView'
 import { Built } from './components/Built'
+import { jumpTo } from './jump'
 import { ZoningChanges } from './components/ZoningChanges'
 import { Capacity } from './components/Capacity'
 import { CityBackdrop } from './components/CityBackdrop'
@@ -36,11 +36,7 @@ async function getJson<T>(path: string): Promise<T> {
   return r.json() as Promise<T>
 }
 
-// Section links scroll without replacing the #NTA hash used for the neighborhood.
-function jump(e: MouseEvent, id: string) {
-  e.preventDefault()
-  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
-}
+const jump = jumpTo // section links scroll without replacing the #NTA hash
 
 export default function App() {
   const [meta, setMeta] = useState<Meta | null>(null)

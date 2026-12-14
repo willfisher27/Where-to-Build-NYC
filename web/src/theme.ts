@@ -47,4 +47,11 @@ export const ROOM_BINS: { label: string; max: number; color: string }[] = [
   { label: '75–100%', max: 100, color: '#84b9f3' },
   { label: 'At or over 100%', max: Infinity, color: '#cce3fd' },
 ]
-export const NO_HOUSING_COLOR = '#d9d9d9'
+// Lots with no % built, by reason (tile property 'c', pipeline/nychousing/tiles.py NOT_COUNTED_SQL).
+// Solid, distinct from the blue ramp; checked in OKLab for protan/deutan/tritan (min ΔE ≥ 6.9).
+export const NOT_COUNTED: { c: number; label: string; short: string; color: string }[] = [
+  { c: 1, label: 'Housing not allowed (e.g. manufacturing zoning)', short: 'zoning doesn’t allow housing', color: '#a9a9a9' },
+  { c: 2, label: 'Park, transportation or utility', short: 'park, transportation or utility land (not counted)', color: '#2f6b3b' },
+  { c: 3, label: 'Public housing (NYCHA, not counted)', short: 'public housing (NYCHA), not counted', color: '#e48a5c' },
+  { c: 4, label: 'Building size unknown (not counted)', short: 'building size unknown, not counted', color: '#f5e19a' },
+]
