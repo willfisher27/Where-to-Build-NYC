@@ -1,4 +1,5 @@
 // Shapes of the JSON written by pipeline/nychousing/build.py.
+import type { HomeSizes } from './homes'
 
 export type StageKey = 'filed' | 'under_review' | 'permitted' | 'partly_finished'
 export type UnderusedKey =
@@ -18,6 +19,8 @@ export interface Meta {
   tiles: { url: string; min_zoom: number; block_min_zoom?: number; lots_url: string; lot_bucket: number } | null
   nearby: { cell_ft: number; capacity_ft?: number; points: Record<string, number> }
   underused_categories: Record<UnderusedKey, string>
+  /** D25: floor area per home in recent buildings, by borough */
+  home_size?: HomeSizes
   fast_track: { cdtas: string[]; announced: string; effective: string; through: string; source: string }
   rezonings: { since: string; project_url: string; projects: number; approved: number }
   combined_lots: { used_threshold: number; sites: number; lots: number }
@@ -98,6 +101,8 @@ export interface Capacity {
   built_area: number
   allowed_std_area: number
   allowed_aff_area: number
+  /** D25: unbuilt allowed floor area, lots over their limit counted as 0 */
+  room_area?: number
   pct_built_std: number | null
   pct_built_aff: number | null
   extra_aff_pct: number | null
@@ -309,7 +314,7 @@ export interface NearbyCell {
   affordable: NearAffordable[]
   zoning_lot: NearZoningLot[]
   /** §5 room to grow within the radius: capacity-eligible lots, summed (from 100-ft grid squares) */
-  capacity: { built: number; allowed: number; lots: number }
+  capacity: { built: number; allowed: number; lots: number; room: number }
 }
-/** raw near/X_Y.json: capacity squares are [gx, gy, built, allowed, lots] on a capacity_ft grid */
-export type NearbyFile = Omit<NearbyCell, 'capacity'> & { capacity?: [number, number, number, number, number][] }
+/** raw near/X_Y.json: capacity squares are [gx, gy, built, allowed, lots, room] on a capacity_ft grid */
+export type NearbyFile = Omit<NearbyCell, 'capacity'> & { capacity?: [number, number, number, number, number, number?][] }

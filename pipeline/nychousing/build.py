@@ -241,20 +241,22 @@ def write_nearby(con) -> dict:
             key = f"{int(pt['x'] // NEAR_CELL_FT)}_{int(pt['y'] // NEAR_CELL_FT)}"
             cells.setdefault(key, {k: [] for k in kinds})[kind].append(pt)
     # §5 room to grow within the radius: built and allowed floor area of capacity-eligible lots,
-    # summed per 100-ft grid square (by lot center) as [gx, gy, built, allowed, lots]; the browser
+    # summed per 100-ft grid square (by lot center) as [gx, gy, built, allowed, lots, room], where room
+    # is unbuilt allowed floor area with over-built lots counted as 0 (D25); the browser
     # keeps squares whose center is within the radius. Same formula as a neighborhood (§3).
     cap = con.execute(
         f"""
         SELECT CAST(floor(x_2263 / {NEAR_CAP_FT}) AS INTEGER) AS gx, CAST(floor(y_2263 / {NEAR_CAP_FT}) AS INTEGER) AS gy,
-               CAST(round(sum(built_area)) AS BIGINT), CAST(round(sum(allowed_std_area)) AS BIGINT), count(*)
+               CAST(round(sum(built_area)) AS BIGINT), CAST(round(sum(allowed_std_area)) AS BIGINT), count(*),
+               CAST(round(sum(greatest(allowed_std_area - built_area, 0))) AS BIGINT)
         FROM lot_metrics WHERE capacity_eligible AND x_2263 IS NOT NULL
         GROUP BY 1, 2
         """
     ).fetchall()
     counts["capacity_squares"] = len(cap)
-    for gx, gy, built, allowed, n in cap:
+    for gx, gy, built, allowed, n, room in cap:
         key = f"{int(gx * NEAR_CAP_FT // NEAR_CELL_FT)}_{int(gy * NEAR_CAP_FT // NEAR_CELL_FT)}"
-        cells.setdefault(key, {k: [] for k in kinds}).setdefault("capacity", []).append([gx, gy, built, allowed, n])
+        cells.setdefault(key, {k: [] for k in kinds}).setdefault("capacity", []).append([gx, gy, built, allowed, n, room])
     out = WEB_DATA / "near"
     if out.exists():
         shutil.rmtree(out)
@@ -348,6 +350,8 @@ def main(argv: list[str]) -> None:
         (WEB_DATA / "nta" / f"{n['code']}.json").write_text(json.dumps(payload, separators=(",", ":")))
 
     nearby = write_nearby(con)
+    home_size = metrics.home_sizes(con)
+    print(f"  floor area per home (D25): {home_size}")
     _load_env()
     meta = {
         "built_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
@@ -366,6 +370,7 @@ def main(argv: list[str]) -> None:
             if tiles.tiles_url() else None
         ),
         "nearby": nearby,
+        "home_size": home_size,
         "fast_track": zoning_changes.FAST_TRACK,
         "combined_lots": {"used_threshold": metrics.SITE_USED_THRESHOLD, **cs},
         "rezonings": {"since": zoning_changes.REZONED_SINCE, "project_url": zoning_changes.ZAP_PROJECT_URL, **zc},

@@ -22,8 +22,9 @@ tiles:              ## Lot map tiles: download MapPLUTO if needed, build PMTiles
 acris:              ## Refresh the ACRIS zoning-lot documents from Open Data and update the R2 copy the deploy reads (needs R2 keys in .env)
 	$(PIPE) -m nychousing.download --refresh-mirror acris_zoning
 
-test:               ## Metric unit tests + sanity checks (sanity skips if not built)
+test:               ## Metric unit tests + sanity checks (sanity skips if not built) + web unit tests
 	$(PIPE) -m pytest -q
+	cd web && npm test
 
 dev:                ## Local dev server at http://localhost:5173
 	cd web && npm run dev

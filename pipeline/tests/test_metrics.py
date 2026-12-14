@@ -406,3 +406,42 @@ def test_combined_zoning_lots(con):
     assert cats["3000040003"] == "vacant"
     assert cats["3000040004"] == "vacant"  # site only 10% built -> stays
     assert q1(con, "SELECT count(*) FROM lot_metrics WHERE in_used_site")[0] == 1
+
+
+def test_room_area_counts_over_built_lots_as_zero(con):
+    # D25: X1 lots are all under their limit: (5000-4125) + (30000-6000) + (4000-1000) + (2000-1500)
+    assert q1(con, "SELECT room_area FROM nta_capacity WHERE nta2020 = 'X1'")[0] == 875 + 24000 + 3000 + 500
+    # X4: 3000040002 is 200% built (20000 of 10000) and adds 0, not -10000.
+    # vacant 2*2000 + 0 + vacant 2*3000 + vacant 2*2500 + (2*2500 - 1000)
+    assert q1(con, "SELECT room_area FROM nta_capacity WHERE nta2020 = 'X4'")[0] == 4000 + 0 + 6000 + 5000 + 4000
+
+
+def test_home_sizes_by_borough_with_citywide_fallback(monkeypatch):
+    c = connect()
+    c.execute("""CREATE TABLE lots (bbl VARCHAR, yearbuilt DOUBLE, unitsres DOUBLE, bldgarea DOUBLE,
+                 areasource VARCHAR)""")
+    rows = [
+        # Brooklyn: 4 qualifying buildings at 800, 900, 1000, 1200 sf per home
+        ("3000010001", 2016, 10, 8000, "2"),
+        ("3000010002", 2020, 20, 18000, "2"),
+        ("3000010003", 2024, 100, 100000, "2"),
+        ("3000010004", 2015, 10, 12000, "2"),
+        # left out: built 2014, under 10 homes, area estimated (5), area unknown (0)
+        ("3000010005", 2014, 10, 50000, "2"),
+        ("3000010006", 2020, 9, 50000, "2"),
+        ("3000010007", 2020, 10, 50000, "5"),
+        ("3000010008", 2020, 10, 50000, "0"),
+        # Staten Island: 1 building at 2000 sf per home -> too few, uses citywide
+        ("5000010001", 2020, 10, 20000, "2"),
+    ]
+    c.executemany("INSERT INTO lots VALUES (?, ?, ?, ?, ?)", rows)
+    monkeypatch.setattr(metrics, "HOME_SIZE_MIN_SAMPLE", 3)
+    h = metrics.home_sizes(c)
+    bk = h["boroughs"]["3"]
+    # quartiles of 800, 900, 1000, 1200 (linear interpolation): 875, 950, 1050
+    assert (bk["buildings"], bk["low"], bk["mid"], bk["high"], bk["fallback"]) == (4, 875, 950, 1050, False)
+    # citywide: 800, 900, 1000, 1200, 2000 -> 900, 1000, 1200
+    assert (h["citywide"]["buildings"], h["citywide"]["low"], h["citywide"]["mid"], h["citywide"]["high"]) == (5, 900, 1000, 1200)
+    si = h["boroughs"]["5"]
+    assert si["fallback"] and si["own_buildings"] == 1 and (si["low"], si["high"]) == (900, 1200)
+    assert h["boroughs"]["1"]["fallback"] and h["boroughs"]["1"]["own_buildings"] == 0

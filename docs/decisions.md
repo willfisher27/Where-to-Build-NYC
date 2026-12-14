@@ -89,6 +89,13 @@ Per the user: stay focused on building capacity and limits. Phase 4's affordable
 **D24 — Combined zoning lots from ACRIS** (2026-12-09)
 Resolves O12 (plan as proposed). ACRIS `ZONE`, `DEVR` and `AIRRIGHT` documents group tax lots into combined sites (rules in methodology §3). Figures stay lot by lot; the lot page explains with the site's % built, and §4 drops underused lots whose combined site has already built ≥75% of its allowed floor area. The 75% cut-off is a judgment call: high enough that a site with real room left keeps its vacant lot, low enough to catch lots whose floor area went to the building next door. Site data is weekly, so it goes in the nearby grid, not the R2 lot files. ACRIS is used only for zoning lot structure, not sales or filing search. Refresh: Socrata throttles the ACRIS pull from CI, so it runs monthly in its own workflow and updates a copy on R2 that the weekly deploy reads; a failed monthly run leaves the last copy in place.
 
+**D25 — Rough home counts from unbuilt floor area (amends D1)** (2026-12-14)
+Per the user, the site now also shows unbuilt floor area as a rough number of homes. % of allowed floor area built stays the headline metric; home counts sit beside it with the assumption printed next to every number. Choices (from options proposed 2026-12-14):
+- **Which floor area (option D):** lead with the underused lots (§4 unused floor area), and give "if every lot were built to its zoning limit" as a theoretical ceiling. Lots over their limit count as 0, not negative.
+- **Home size (options 2 + 4):** a range, not a point: the middle half (25th–75th percentile) of gross floor area per home in buildings with 10+ homes built since 2015, by borough, from PLUTO. Boroughs with under 50 such buildings (Staten Island) use the citywide range.
+- **People (option d):** not shown. No persons-per-household figure, so no second assumption stacked on the first.
+Rules in methodology §3 "Homes estimate".
+
 ## Open — propose options, then ask
 
 **O1 — Overall architecture** → decided, see D14.

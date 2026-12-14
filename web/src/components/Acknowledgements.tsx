@@ -13,7 +13,8 @@ export function Acknowledgements({ meta }: { meta: Meta }) {
       <ol className="acks">
         <li>
           <strong>Floor area isn't homes.</strong> "Room to grow" measures floor area. How many homes fit depends on unit
-          sizes, building design and other zoning rules.
+          sizes, building design and other zoning rules. Where we give a number of homes, it is a rough range based on
+          the size of homes in recent buildings, and the assumption is printed next to it.
         </li>
         <li>
           <strong>"Coming soon" has gaps.</strong> Projects that don't need public review don't appear until they file

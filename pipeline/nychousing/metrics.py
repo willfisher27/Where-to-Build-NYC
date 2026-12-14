@@ -70,6 +70,12 @@ RECENT_STAGES = {"filed": "Filed", "under_review": "Under review", "permitted": 
 # post-approval amendments (-P#) whose unit counts we trust
 APPROVED_AMENDMENT = ("Approved", "PAA Approved", "Permit Issued", "Permit Entire", "CO Issued", "LOC Issued")
 
+# §3 homes estimate (D25): floor area per home in recent buildings
+HOME_SIZE_SINCE = 2015  # year built on or after
+HOME_SIZE_MIN_HOMES = 10  # buildings with at least this many homes
+HOME_SIZE_MIN_SAMPLE = 50  # boroughs with fewer buildings use the citywide figures
+BOROUGHS = {"1": "Manhattan", "2": "Bronx", "3": "Brooklyn", "4": "Queens", "5": "Staten Island"}
+
 UNDERUSED_PCT_THRESHOLD = 0.25
 MIN_UNDERUSED_LOT_AREA = 2000  # sq ft
 
@@ -240,6 +246,39 @@ def lot_metrics(con: duckdb.DuckDBPyConnection) -> None:
     )
 
 
+def home_sizes(con: duckdb.DuckDBPyConnection) -> dict:
+    """§3 homes estimate (D25): gross floor area per home in buildings with 10+ homes built since 2015.
+
+    Returns {"citywide": {...}, "boroughs": {"1": {...}, ...}} where each entry has the number of
+    buildings and the 25th/50th/75th percentiles of BldgArea / UnitsRes. A borough with fewer than
+    HOME_SIZE_MIN_SAMPLE buildings gets the citywide figures (marked fallback).
+    """
+    sql = f"""
+        WITH b AS (
+            SELECT left(bbl, 1) AS boro, bldgarea / unitsres AS sf
+            FROM lots
+            WHERE yearbuilt >= {HOME_SIZE_SINCE} AND unitsres >= {HOME_SIZE_MIN_HOMES}
+              AND bldgarea > 0 AND coalesce(areasource, '') NOT IN ('0', '5')
+        )
+        SELECT coalesce(boro, 'all') AS boro, count(*) AS buildings,
+               round(quantile_cont(sf, 0.25)) AS low, round(quantile_cont(sf, 0.5)) AS mid,
+               round(quantile_cont(sf, 0.75)) AS high
+        FROM b GROUP BY ROLLUP (boro)
+    """
+    got = {r[0]: dict(buildings=r[1], low=r[2], mid=r[3], high=r[4]) for r in con.execute(sql).fetchall()}
+    city = got.get("all") or dict(buildings=0, low=None, mid=None, high=None)
+    out = {"since": HOME_SIZE_SINCE, "min_homes": HOME_SIZE_MIN_HOMES, "min_sample": HOME_SIZE_MIN_SAMPLE,
+           "citywide": city, "boroughs": {}}
+    for code, name in BOROUGHS.items():
+        b = got.get(code)
+        if b and b["buildings"] >= HOME_SIZE_MIN_SAMPLE:
+            out["boroughs"][code] = {"name": name, "fallback": False, **b}
+        else:
+            out["boroughs"][code] = {"name": name, "fallback": True, **city,
+                                     "own_buildings": (b or {}).get("buildings", 0)}
+    return out
+
+
 def nta_recent(con: duckdb.DuckDBPyConnection) -> None:
     con.execute(
         """
@@ -261,6 +300,8 @@ def nta_capacity(con: duckdb.DuckDBPyConnection) -> None:
             sum(built_area) FILTER (WHERE capacity_eligible) AS built_area,
             sum(allowed_std_area) FILTER (WHERE capacity_eligible) AS allowed_std_area,
             sum(allowed_aff_area) FILTER (WHERE capacity_eligible) AS allowed_aff_area,
+            -- D25: unbuilt allowed floor area, lots over their limit count as 0 (not negative)
+            sum(greatest(allowed_std_area - built_area, 0)) FILTER (WHERE capacity_eligible) AS room_area,
             sum(built_area) FILTER (WHERE capacity_eligible)
                 / nullif(sum(allowed_std_area) FILTER (WHERE capacity_eligible), 0) AS pct_built_std,
             sum(built_area) FILTER (WHERE capacity_eligible)

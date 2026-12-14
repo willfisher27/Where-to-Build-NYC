@@ -116,7 +116,22 @@ std_FAR   = max(ResidFAR, wide_frac × wide + (1 − wide_frac) × narrow)
 - **Lots with no %** get a solid color by reason (tile property `c`, checked in this order): parks, transportation and utilities (`ZoneDist1 = 'PARK'` or an excluded use: land use 07/09, `BldgClass` Z7/Z8/Z9/Y5, or not on the MapPLUTO base map); housing not allowed by zoning (`ResidFAR = 0`, mostly manufacturing districts); public housing (NYCHA); building size unknown (or no lot area, or a polygon with no PLUTO record). The colors are distinct from the blue ramp and from each other for protan, deutan and tritan color vision (OKLab ΔE ≥ 6.9); map popups also name the reason in words.
 - **Zooms 10–12: whole tax blocks.** Tiles at those zooms would have to drop small lots, which made the layer vanish and reappear as you zoomed. Instead, lots are dissolved into their tax block (BBL borough + block) and the block is shaded by `Σ built_area / Σ allowed_std_area` over its capacity-eligible lots, the same formula as a neighborhood. A block with no counted lot takes the reason covering most of its land. A block belongs to the neighborhood covering most of its area, so a few blocks on a boundary show on one side only. The map says "Showing whole blocks" until you zoom in.
 
-**UI language:** "This neighborhood has built X% of the floor area its zoning allows." Never "X more homes could be built" without a labeled unit-size assumption.
+**Homes estimate (D25).** A rough range of homes the unbuilt floor area could hold, always shown with its assumption.
+```
+room_area   = Σ max(allowed_std_area − built_area, 0)      (capacity-eligible lots; over-built lots add 0)
+size_low    = 25th percentile of BldgArea / UnitsRes      (recent buildings, see below)
+size_high   = 75th percentile
+homes       = room_area / size_high  to  room_area / size_low
+```
+- **Home size:** PLUTO lots with `YearBuilt ≥ 2015`, `UnitsRes ≥ 10`, `BldgArea > 0` and `AreaSource` not 0 or 5 (unknown or estimated area), grouped by borough (first digit of the BBL). Gross floor area, so halls, walls, lobbies and ground-floor shops are included, the same way `built_area` counts them. A borough with fewer than 50 such buildings uses the citywide figures and says so. On 26v3 (2026-12-14): Manhattan 898–1,683 sq ft (479 buildings), Bronx 658–890 (848), Brooklyn 806–1,173 (1,587), Queens 800–1,129 (697), Staten Island 17 buildings → citywide 763–1,141 (3,628).
+- **Which floor area:** first the underused lots (§4, Σ `unused_area`), then "if every lot were built to its zoning limit" (`room_area`), labeled a theoretical ceiling, not a forecast. The neighborhood "Unbuilt floor area allowed" stat is also `room_area`.
+- **Where:** neighborhood "Room to grow" (by the NTA's borough); lot page (the lot's own `room_area`, only when it is under 95% built); address page within the radius (underused lots in the radius, and `room` summed on the 100-ft grid, §5), by the looked-up lot's borough.
+- **Rounding:** under 20 homes, whole homes that fit (rounded down); otherwise two significant figures (1,423 → 1,400). Under one home reads "less than one home"; a range starting at 0 reads "up to N homes".
+- **No people count.** Household size isn't estimated.
+- **What it doesn't show:** actual unit mix; height, setback, lot-size and other rules that keep buildings below the floor area limit; whether owners will ever build (most lots never get rebuilt); displacement when an occupied building is torn down. The count is for floor area not yet built, so it is roughly homes added, not homes replaced.
+- Unit-tested in `pipeline/tests/test_metrics.py` (percentiles, fallback, `room_area`) and `web/tests/homes.test.ts` (range, rounding, wording).
+
+**UI language:** "This neighborhood has built X% of the floor area its zoning allows." Never "X more homes could be built" without the labeled unit-size assumption above.
 
 ## 4. Underused lots
 Only lots where housing is allowed (`ResidFAR > 0`, `ZoneDist1 ≠ 'PARK'`).
@@ -153,7 +168,7 @@ Community gardens are already out: PLUTO reclassifies GreenThumb gardens on vaca
    - Housing Database jobs with status 1–4 and net units ≠ 0 (same set as §2's project list).
    - Recent DOB NOW filings (§2 recent layer).
    - Underused lots (§4), using each lot's PLUTO point.
-   - **Room to grow nearby:** `Σ built_area / Σ allowed_std_area` over capacity-eligible lots within the radius (same formula as a neighborhood, §3). To keep the files small, lots are summed onto a 100-ft grid (by lot point) and a grid square counts if its center is within the radius, so a lot near the edge can be off by up to ~70 ft. Checked against an exact per-lot query for ½ mile around 1 Java St: 1,439 lots, 67.3% exact vs 1,433 lots, 67% from the grid. Shown with the citywide figure for comparison; the address map has the same "Room to grow" layer as the neighborhood map.
+   - **Room to grow nearby:** `Σ built_area / Σ allowed_std_area` over capacity-eligible lots within the radius (same formula as a neighborhood, §3), plus `room_area` for the homes estimate (§3, D25). To keep the files small, lots are summed onto a 100-ft grid (by lot point) and a grid square counts if its center is within the radius, so a lot near the edge can be off by up to ~70 ft. Checked against an exact per-lot query for ½ mile around 1 Java St: 1,439 lots, 67.3% exact vs 1,433 lots, 67% from the grid. Shown with the citywide figure for comparison; the address map has the same "Room to grow" layer as the neighborhood map.
    Points without coordinates are left out. Totals are sums of net units of the listed projects.
 5. **On this lot:** if the lot itself is on the underused list or has a pipeline/recent job (same BBL), say so.
 6. Show the zoning disclaimer ("an estimate, not a zoning determination or legal advice") and a link to ZoLa.
@@ -180,7 +195,7 @@ Explains where §3's allowed floor area may be out of date or about to change. N
 **Affordable homes and the affordable limit (§3).** On the lot page, a lot above 110% of the standard limit but within 110% of `AffResFAR` is said to use the affordable-housing limit only if a completed Housing Database new building on the lot has `HPDAffrdbl > 0` (HPD-counted affordable homes); the page then gives % built against the affordable limit. Otherwise it says a bonus is possible but unconfirmed. Neighborhood figures don't change.
 
 ## Required acknowledgements (must appear in the UI)
-1. **Floor area isn't homes.** Capacity is floor area; actual units depend on unit sizes, building design, and other zoning rules.
+1. **Floor area isn't homes.** Capacity is floor area; actual units depend on unit sizes, building design, and other zoning rules. Home counts (§3, D25) are a rough range with their assumption shown beside them.
 2. **Coming-soon gaps.** Projects that don't need public review don't appear until they file with DOB. A permit doesn't mean construction has started, and some permitted projects stall.
 3. **Recent filings are unverified.** DOB NOW data is applicant-reported and newer than City Planning's last review.
 4. **Informal housing isn't counted.** Illegal conversions and unpermitted units (e.g. some basement apartments) aren't in the data.

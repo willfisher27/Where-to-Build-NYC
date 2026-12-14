@@ -112,7 +112,7 @@ def test_nearby_cells_hold_their_own_points():
     for f in folder.glob("*.json"):
         cx, cy = map(int, f.stem.split("_"))
         for kind, pts in json.loads(f.read_text()).items():
-            if kind == "capacity":  # [gx, gy, built, allowed, lots] on the 100-ft grid
+            if kind == "capacity":  # [gx, gy, built, allowed, lots, room] on the 100-ft grid
                 totals["capacity_squares"] += len(pts)
                 for gx, gy, *_ in pts:
                     assert gx * sq // cell == cx and gy * sq // cell == cy, (f.name, gx, gy)
@@ -156,20 +156,36 @@ def test_nearby_room_to_grow_matches_exact_lots(con):
     x, y, r = 994892, 205717, 2640
     meta = json.loads((WEB_DATA / "meta.json").read_text())["nearby"]
     cell, sq = meta["cell_ft"], meta["capacity_ft"]
-    built = allowed = lots = 0
+    built = allowed = lots = room = 0
     for cx in range((x - r) // cell, (x + r) // cell + 1):
         for cy in range((y - r) // cell, (y + r) // cell + 1):
             f = folder / f"{cx}_{cy}.json"
-            for gx, gy, b, a, n in json.loads(f.read_text()).get("capacity", []) if f.exists() else []:
+            for gx, gy, b, a, n, rm in json.loads(f.read_text()).get("capacity", []) if f.exists() else []:
                 if (((gx + 0.5) * sq - x) ** 2 + ((gy + 0.5) * sq - y) ** 2) ** 0.5 <= r:
-                    built, allowed, lots = built + b, allowed + a, lots + n
-    exact_lots, exact_pct = con.execute(
-        f"""SELECT count(*), sum(built_area) / sum(allowed_std_area) FROM '{metrics_path}'
+                    built, allowed, lots, room = built + b, allowed + a, lots + n, room + rm
+    exact_lots, exact_pct, exact_room = con.execute(
+        f"""SELECT count(*), sum(built_area) / sum(allowed_std_area),
+                   sum(greatest(allowed_std_area - built_area, 0)) FROM '{metrics_path}'
             WHERE capacity_eligible AND x_2263 IS NOT NULL
               AND sqrt((x_2263 - {x}) ^ 2 + (y_2263 - {y}) ^ 2) <= {r}"""
     ).fetchall()[0]
     assert lots == pytest.approx(exact_lots, rel=0.02)
     assert built / allowed == pytest.approx(exact_pct, abs=0.01)
+    assert room == pytest.approx(exact_room, rel=0.03)  # D25: unbuilt area, over-built lots as 0
+
+
+def test_home_sizes_in_meta():
+    """D25: floor area per home from recent buildings; on 26v3 (2026-12-14) Brooklyn was
+    806-1,173 sq ft (middle half of 1,587 buildings) and Staten Island fell back to citywide."""
+    meta_path = WEB_DATA / "meta.json"
+    if not meta_path.exists():
+        pytest.skip("run `make build` first")
+    h = json.loads(meta_path.read_text())["home_size"]
+    for code, b in h["boroughs"].items():
+        assert 400 < b["low"] < b["mid"] < b["high"] < 2500, (code, b)
+        assert b["fallback"] or b["buildings"] >= h["min_sample"]
+    assert h["boroughs"]["3"]["low"] == pytest.approx(806, rel=0.1)
+    assert h["boroughs"]["3"]["high"] == pytest.approx(1173, rel=0.1)
 
 
 def test_pluto_true_false_flags_parsed(con):

@@ -18,6 +18,8 @@ import { STAGE_COLOR, UNDERUSED_GROUP, UNDERUSED_GROUP_COLOR, UNDERUSED_GROUP_LA
 import type { LotDetail, Meta, NearAffordable, NearRezoning, NearZoningLot, NearbyCell, NtaIndexRow, StageKey } from '../types'
 import { FastTrackNote, REZONING_STAGE, zapUrl } from './ZoningChanges'
 import { jumpTo } from '../jump'
+import { homesText, sizeFor } from '../homes'
+import { HomeSizeAssumption } from './Homes'
 import { GapsNote, Legend, Source } from './Common'
 
 const STAGE_LABEL: Record<StageKey, string> = {
@@ -118,6 +120,7 @@ export function AddressView({ bbl, meta, index }: { bbl: string; meta: Meta; ind
           </fieldset>
           {near.state === 'error' && <p role="alert">We couldn't load nearby projects. Please try again.</p>}
           <NearbyStats near={nearby} radiusMi={radiusMi} meta={meta} />
+          {nearby && <NearbyHomes near={nearby} radiusMi={radiusMi} meta={meta} bbl={bbl} />}
           <AddressMap lat={lat} lon={lon} bbl={bbl} radiusFt={radiusMi * FEET_PER_MILE} near={nearby} tiles={meta.tiles} />
         </section>
       )}
@@ -261,12 +264,23 @@ function LotSummary({
     headline = <>We don't estimate room to grow for this kind of lot (for example, transportation, utilities, or open space).</>
   }
 
+  // D25: rough home count for the unbuilt floor area (not for lots at or over their limit)
+  const size = sizeFor(meta.home_size, lot.bbl)
+  const room = Math.max((lot.allowed_std_area ?? 0) - (lot.built_area ?? lot.bldgarea ?? 0), 0)
+  const showHomes = !!size && lot.capacity_eligible && pct != null && pct < NEAR_LIMIT[0] && room > 0
+
   if (part === 'head')
     return (
       <section id="lot" aria-labelledby="lot-zoning-h">
         <h2 id="lot-zoning-h">What zoning allows on this lot</h2>
         <p className="lede">
-          {headline}{' '}
+          {headline}
+          {showHomes && (
+            <>
+              {' '}
+              The {fmtSqft(room)} not yet built could hold <strong>{homesText(room, size!)}</strong>.
+            </>
+          )}{' '}
           <a className="see-more" href="#lot-details" onClick={(e) => jumpTo(e, 'lot-details')}>
             See more about this lot ↓
           </a>
@@ -406,6 +420,14 @@ function LotSummary({
           <dd>{lot.yearbuilt || '—'}</dd>
         </dl>
       </div>
+      {showHomes && meta.home_size && (
+        <p>
+          <strong>Room for {homesText(room, size!)}:</strong> {fmtSqft(room)} of allowed floor area isn't built yet.
+          That's a rough range, not a forecast. Small or oddly shaped lots, height and setback rules, and minimum lot
+          sizes can mean fewer homes, or none.
+        </p>
+      )}
+      {showHomes && meta.home_size && <HomeSizeAssumption size={size!} sizes={meta.home_size} />}
       {limits.length > 0 && (
         <>
           <h3>Worth knowing about this lot</h3>
@@ -423,7 +445,10 @@ function LotSummary({
         professional.
       </p>
       <GapsNote>
-        <li>Floor area isn't homes: how many homes fit depends on unit sizes and building design.</li>
+        <li>
+          Floor area isn't homes: how many homes fit depends on unit sizes and building design. The home count is a rough
+          range from typical recent buildings, and assumes the whole unbuilt area gets built.
+        </li>
         <li>Condos are shown as one lot, using the building's billing lot.</li>
         <li>
           Zoning as of {fmtDate(meta.releases.pluto.source_dates.zoning)}; recent rezonings may not be reflected.
@@ -467,6 +492,35 @@ function NearbyStats({ near, radiusMi, meta }: { near: NearbyCell | null; radius
           {fmtPct(meta.citywide.pct_built_std)})
         </span>
       </div>
+    </div>
+  )
+}
+
+// D25: rough home counts within the radius, underused lots first, every lot as a ceiling
+function NearbyHomes({ near, radiusMi, meta, bbl }: { near: NearbyCell; radiusMi: number; meta: Meta; bbl: string }) {
+  const size = sizeFor(meta.home_size, bbl)
+  if (!size || !meta.home_size || near.capacity.lots === 0) return null
+  const r = radiusMi === 0.25 ? '¼ mile' : radiusMi === 0.5 ? '½ mile' : '1 mile'
+  const underRoom = near.underused.reduce((a, u) => a + (u.unused_area ?? 0), 0)
+  return (
+    <div className="homes-estimate">
+      <h3>Roughly how many homes?</h3>
+      <p>
+        {near.underused.length > 0 ? (
+          <>
+            Within {r}, the {fmtInt(near.underused.length)}{' '}
+            <a href="#underused-near" onClick={(e) => jumpTo(e, 'underused-near')}>
+              underused lots
+            </a>{' '}
+            have room for <strong>{homesText(underRoom, size)}</strong>.{' '}
+          </>
+        ) : (
+          <>There are no underused lots within {r}. </>
+        )}
+        If every lot within {r} were built to its zoning limit, the unbuilt floor area would hold{' '}
+        {homesText(near.capacity.room, size)}: a theoretical ceiling, not a forecast.
+      </p>
+      <HomeSizeAssumption size={size} sizes={meta.home_size} />
     </div>
   )
 }

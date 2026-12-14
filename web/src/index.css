@@ -227,3 +227,9 @@ a.badge-link:hover { text-decoration: underline; }
 /* address page: link from the headline down to the lot details */
 .see-more { font-size: 15px; white-space: nowrap; }
 .disclaimer-short { font-size: 13px; color: var(--text-secondary); margin: 4px 0 0; }
+
+/* D25 homes estimate */
+.homes-estimate { margin: 16px 0 4px; }
+.homes-estimate h3 { font-size: 16px; margin: 0 0 6px; }
+.homes-estimate p { margin: 0 0 8px; }
+.assumption { font-size: 13px; color: var(--text-secondary); margin: 4px 0 12px; padding-left: 10px; border-left: 3px solid var(--border, #d0d0d0); }

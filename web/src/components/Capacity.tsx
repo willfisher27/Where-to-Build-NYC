@@ -1,7 +1,9 @@
 import { fmtInt, fmtPct, fmtSqft } from '../format'
 import type { Meta, Neighborhood } from '../types'
 import { jumpTo } from '../jump'
+import { homesText, sizeFor } from '../homes'
 import { GapsNote, Source } from './Common'
+import { HomeSizeAssumption } from './Homes'
 
 export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta; citywidePct: number }) {
   const c = n.capacity
@@ -15,7 +17,11 @@ export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta
     )
   }
   const fill = Math.min(pct, 1)
-  const unused = Math.max((c.allowed_std_area ?? 0) - (c.built_area ?? 0), 0)
+  // unbuilt allowed floor area; lots already over their limit count as 0 (D25)
+  const unused = c.room_area ?? Math.max((c.allowed_std_area ?? 0) - (c.built_area ?? 0), 0)
+  const size = sizeFor(meta.home_size, n.code)
+  const underLots = n.underused.summary.reduce((a, u) => a + u.lots, 0)
+  const underRoom = n.underused.summary.reduce((a, u) => a + u.unused_area, 0)
 
   return (
     <section id="capacity" aria-labelledby="capacity-h">
@@ -58,10 +64,37 @@ export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta
         </p>
       )}
 
+      {size && meta.home_size && (
+        <div className="homes-estimate">
+          <h3>Roughly how many homes?</h3>
+          <p>
+            {underLots > 0 ? (
+              <>
+                The {fmtInt(underLots)}{' '}
+                <a href="#underused" onClick={(e) => jumpTo(e, 'underused')}>
+                  underused lots
+                </a>{' '}
+                here (vacant land, parking and low-rise buildings) have room for <strong>{homesText(underRoom, size)}</strong>.{' '}
+              </>
+            ) : (
+              <>None of the lots here are on our underused list (vacant land, parking and low-rise buildings). </>
+            )}
+            If every lot were built to its zoning limit, the unbuilt floor area would hold {homesText(unused, size)}: a
+            theoretical ceiling, not a forecast.
+          </p>
+          <HomeSizeAssumption size={size} sizes={meta.home_size} />
+        </div>
+      )}
+
       <GapsNote>
         <li>
-          <strong>Floor area isn't homes.</strong> How many apartments fit depends on unit sizes, building design and other
-          zoning rules, so we don't convert this into a number of homes.
+          <strong>Floor area isn't homes.</strong> The home counts above are a rough range from typical recent buildings.
+          The real number depends on unit sizes, building design and other zoning rules, and on whether owners build at
+          all: most lots never get rebuilt.
+        </li>
+        <li>
+          The home counts are for floor area not yet built, so a lot that is rebuilt keeps the homes its current floor
+          area holds; tearing down an existing building can still displace the people living there.
         </li>
         <li>
           The allowed figure is a ceiling. In R6–R8 districts it uses whichever building type allows more, including the
