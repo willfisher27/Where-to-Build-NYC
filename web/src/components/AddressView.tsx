@@ -14,13 +14,15 @@ import {
 } from '../lookup'
 import { BASEMAP, maplibregl, popup } from '../maplibre'
 import { ROOM_LEGEND, addRoomLayers, showRoom } from '../roomLayer'
-import { STAGE_COLOR, UNDERUSED_GROUP, UNDERUSED_GROUP_COLOR, UNDERUSED_GROUP_LABEL } from '../theme'
+import { zoneLabel } from '../glossary'
+import { STAGE_COLOR, STALLED_COLOR, STALLED_LABEL, UNDERUSED_GROUP, UNDERUSED_GROUP_COLOR, UNDERUSED_GROUP_LABEL } from '../theme'
 import type { LotDetail, Meta, NearAffordable, NearRezoning, NearZoningLot, NearbyCell, NtaIndexRow, StageKey } from '../types'
 import { FastTrackNote, REZONING_STAGE, zapUrl } from './ZoningChanges'
 import { jumpTo } from '../jump'
 import { homesText, sizeFor } from '../homes'
 import { HomeSizeAssumption } from './Homes'
 import { GapsNote, Legend, Source } from './Common'
+import { Term, Zone } from './Term'
 
 const STAGE_LABEL: Record<StageKey, string> = {
   filed: 'Filed',
@@ -34,6 +36,14 @@ const DOB_TYPE_LABEL: Record<string, string> = {
   'Full Demolition': 'Demolition',
 }
 const typeLabel = (t: string) => DOB_TYPE_LABEL[t] ?? t
+
+// PLUTO TrnstZone in plain words (same zones as pipeline/nychousing/metrics.py TRANSIT_ZONES)
+const IN_TRANSIT_ZONE = ['Manhattan Core and Long Island City Parking Areas', 'Inner Transit Zone', 'Outer Transit Zone']
+function transitText(z: string | null): string {
+  if (!z) return '—'
+  if (IN_TRANSIT_ZONE.includes(z)) return `Yes (${z.replace(' Parking Areas', '')})`
+  return z.startsWith('Special') ? 'No (an area with its own parking rules)' : 'No'
+}
 
 type Loaded<T> = { state: 'loading' } | { state: 'done'; value: T } | { state: 'error' }
 
@@ -85,7 +95,7 @@ export function AddressView({ bbl, meta, index }: { bbl: string; meta: Meta; ind
               In <a href={`#${nta.code}`}>{nta.name}</a>, {nta.borough}.{' '}
             </>
           )}
-          Tax lot (BBL) {bbl}.{' '}
+          <Term id="bbl">Tax lot number</Term> {bbl}.{' '}
           <a href={zolaUrl(bbl)} target="_blank" rel="noreferrer">
             Official zoning map (ZoLa) ↗
           </a>
@@ -141,6 +151,10 @@ export function AddressView({ bbl, meta, index }: { bbl: string; meta: Meta; ind
               Recent filings come straight from the Buildings Department and haven't been checked by City Planning.
             </li>
             <li>Projects that don't need public review are invisible until they file with the Buildings Department.</li>
+            <li>
+              Projects the Buildings Department hasn't acted on in 3 years or more are marked stalled and left out of
+              the "Coming soon" total. Some of them will restart.
+            </li>
             <li>Unit counts are what the applicant reported; final buildings often differ.</li>
           </GapsNote>
           <Source>
@@ -194,7 +208,7 @@ function overNote(lot: LotDetail, aff: NearAffordable | undefined, site: NearZon
   const withinAff = affArea > std && lot.built_area != null && lot.built_area <= affArea * NEAR_LIMIT[1]
   // §3: say "used the affordable limit" only when HPD counts affordable homes in a new building here
   if (aff && withinAff)
-    return ` The new building here${aff.year ? ` (finished ${aff.year})` : ''} includes ${fmtInt(aff.affordable_units)} affordable homes counted by HPD, so it could use the higher affordable-housing limit. Measured against that limit, it has built ${fmtPct(lot.built_area! / affArea)}.`
+    return ` The new building here${aff.year ? ` (finished ${aff.year})` : ''} includes ${fmtInt(aff.affordable_units)} affordable homes counted by the city’s housing agency (HPD), so it could use the higher affordable-housing limit. Measured against that limit, it has built ${fmtPct(lot.built_area! / affArea)}.`
   return [
     ' Over 100% can happen when a building went up under older rules',
     withinAff ? ', used an affordable-housing bonus (it fits within that limit, but we have no HPD record of affordable homes here)' : '',
@@ -213,7 +227,7 @@ function LotSummary({
   nearby: NearbyCell | null
   meta: Meta
 }) {
-  const districts = [lot.zonedist1, lot.zonedist2, lot.zonedist3, lot.zonedist4].filter(Boolean).join(', ')
+  const districts = [lot.zonedist1, lot.zonedist2, lot.zonedist3, lot.zonedist4].filter(Boolean) as string[]
   const overlays = [lot.overlay1, lot.overlay2].filter(Boolean).join(', ')
   const special = [lot.spdist1, lot.spdist2, lot.spdist3].filter(Boolean).join(', ')
   const mih = [1, 2, 3, 4].filter((i) => lot[`mih_opt${i}` as 'mih_opt1'])
@@ -346,7 +360,8 @@ function LotSummary({
           )}
           {onLot.pipeline.map((p) => (
             <li key={p.job}>
-              Project on this lot: {p.type.toLowerCase()}, {fmtSigned(p.units)} homes ({STAGE_LABEL[p.stage].toLowerCase()}).
+              Project on this lot: {p.type.toLowerCase()}, {fmtSigned(p.units)} homes ({STAGE_LABEL[p.stage].toLowerCase()}
+              {p.stalled && ', but stalled: no Buildings Department action in 3 years or more'}).
             </li>
           ))}
           {onLot.recent.map((p) => (
@@ -358,33 +373,55 @@ function LotSummary({
       )}
       <div className="lot-grid">
         <dl>
-          <dt>Zoning district</dt>
-          <dd>{districts || '—'}</dd>
+          <dt>
+            <Term id="zoning_district">Zoning district</Term>
+          </dt>
+          <dd>
+            {districts.length === 0
+              ? '—'
+              : districts.map((d) => (
+                  <span key={d} className="zone-line">
+                    <Zone code={d} stacked />
+                  </span>
+                ))}
+          </dd>
           {overlays && (
             <>
-              <dt>Commercial overlay</dt>
+              <dt>
+                <Term id="commercial_overlay">Commercial overlay</Term>
+              </dt>
               <dd>{overlays}</dd>
             </>
           )}
           {special && (
             <>
-              <dt>Special district</dt>
+              <dt>
+                <Term id="special_district">Special district</Term>
+              </dt>
               <dd>{special}</dd>
             </>
           )}
           {lot.ltdheight && (
             <>
-              <dt>Limited height district</dt>
+              <dt>
+                <Term id="limited_height">Limited height district</Term>
+              </dt>
               <dd>{lot.ltdheight}</dd>
             </>
           )}
-          <dt>Transit zone</dt>
-          <dd>{lot.transitzone ?? '—'}</dd>
-          <dt>Mandatory Inclusionary Housing</dt>
+          <dt>
+            <Term id="transit_zone">In the transit zone</Term>
+          </dt>
+          <dd>{transitText(lot.transitzone)}</dd>
+          <dt>
+            <Term id="mih">Mandatory Inclusionary Housing</Term>
+          </dt>
           <dd>{mih.length ? `Yes (option${mih.length > 1 ? 's' : ''} ${mih.join(', ')})` : 'No'}</dd>
         </dl>
         <dl>
-          <dt>Floor area built</dt>
+          <dt>
+            <Term id="floor_area">Floor area</Term> built
+          </dt>
           <dd>
             {fmtSqft(lot.built_area ?? lot.bldgarea)}
             <UseSplit lot={lot} />
@@ -457,8 +494,9 @@ function LotSummary({
         </li>
       </GapsNote>
       <Source>
-        Source: NYC Department of City Planning, PLUTO {meta.releases.pluto.version}. Allowed floor area uses City of Yes
-        maximums (ResidFAR, AffResFAR) times lot area.
+        Source: NYC Department of City Planning, <Term id="pluto">PLUTO</Term> {meta.releases.pluto.version}. Allowed
+        floor area is the lot's size times City Planning's maximum <Term id="far">floor area ratio</Term> for housing
+        under the <Term id="city_of_yes">City of Yes</Term> rules (PLUTO fields ResidFAR and AffResFAR).
       </Source>
     </section>
   )
@@ -466,6 +504,9 @@ function LotSummary({
 
 function NearbyStats({ near, radiusMi, meta }: { near: NearbyCell | null; radiusMi: number; meta: Meta }) {
   const sum = (xs: { units: number }[]) => xs.reduce((a, p) => a + p.units, 0)
+  // D29: stalled projects stay on the list and the map but out of the total
+  const active = near?.pipeline.filter((p) => !p.stalled) ?? []
+  const stalled = near?.pipeline.filter((p) => p.stalled) ?? []
   const r = radiusMi === 0.25 ? '¼ mile' : radiusMi === 0.5 ? '½ mile' : '1 mile'
   return (
     <div className="stat-row" aria-live="polite">
@@ -486,8 +527,11 @@ function NearbyStats({ near, radiusMi, meta }: { near: NearbyCell | null; radius
       </div>
       <div className="stat">
         <span className="stat-label">Coming soon within {r}</span>
-        <span className="stat-value">{near ? fmtSigned(sum(near.pipeline)) : '…'}</span>
-        <span className="stat-sub">homes, net (City Planning)</span>
+        <span className="stat-value">{near ? fmtSigned(sum(active)) : '…'}</span>
+        <span className="stat-sub">
+          homes, net (City Planning)
+          {stalled.length > 0 && ` · ${fmtSigned(sum(stalled))} more in stalled projects, not counted`}
+        </span>
       </div>
       <div className="stat">
         <span className="stat-label">Recent filings within {r}</span>
@@ -561,7 +605,9 @@ function NearbyTables({ near, meta, radiusMi }: { near: NearbyCell; meta: Meta; 
                     <a href={`#lot/${u.bbl}`}>{u.address ? titleCase(u.address) : `Lot ${u.bbl}`}</a>
                   </th>
                   <td>{meta.underused_categories[u.category]}</td>
-                  <td>{u.zonedist1 ?? '—'}</td>
+                  <td>
+                    <Zone code={u.zonedist1} stacked />
+                  </td>
                   <td className="num">{fmtSqft(u.unused_area)}</td>
                   <td className="num">{fmtMiles(u.dist)}</td>
                 </tr>
@@ -593,7 +639,8 @@ function NearbyTables({ near, meta, radiusMi }: { near: NearbyCell; meta: Meta; 
                   <th scope="row">{p.address ? titleCase(p.address) : '—'}</th>
                   <td>{p.type}</td>
                   <td>
-                    <span className="swatch" style={{ background: STAGE_COLOR[p.stage] }} aria-hidden /> {STAGE_LABEL[p.stage]}
+                    <span className="swatch" style={{ background: p.stalled ? STALLED_COLOR : STAGE_COLOR[p.stage] }} aria-hidden />{' '}
+                    {p.stalled ? `Stalled, not counted (was ${STAGE_LABEL[p.stage].toLowerCase()})` : STAGE_LABEL[p.stage]}
                   </td>
                   <td className="num">{fmtSigned(p.units)}</td>
                   <td className="num">{fmtMiles(p.dist)}</td>
@@ -788,8 +835,8 @@ function AddressMap({
       fc((near?.pipeline ?? []).map((p) =>
         pt(p.lon, p.lat, {
           title: p.address ? titleCase(p.address) : 'Unknown address',
-          body: `${p.type} · ${fmtSigned(p.units)} homes · ${STAGE_LABEL[p.stage]} · ${fmtMiles(p.dist)} away`,
-          color: STAGE_COLOR[p.stage],
+          body: `${p.type} · ${fmtSigned(p.units)} homes · ${p.stalled ? 'Stalled (no action in 3+ years, not counted)' : STAGE_LABEL[p.stage]} · ${fmtMiles(p.dist)} away`,
+          color: p.stalled ? STALLED_COLOR : STAGE_COLOR[p.stage],
           size: Math.abs(p.units),
         }),
       )),
@@ -808,7 +855,7 @@ function AddressMap({
       fc((near?.underused ?? []).map((u) =>
         pt(u.lon, u.lat, {
           title: u.address ? titleCase(u.address) : `Lot ${u.bbl}`,
-          body: `${UNDERUSED_GROUP_LABEL[UNDERUSED_GROUP[u.category]]} · ${u.zonedist1 ?? ''} · ${fmtSqft(u.unused_area)} unbuilt allowed`,
+          body: `${UNDERUSED_GROUP_LABEL[UNDERUSED_GROUP[u.category]]} · zoned ${u.zonedist1 ?? '—'}${zoneLabel(u.zonedist1) ? ` (${zoneLabel(u.zonedist1)})` : ''} · ${fmtSqft(u.unused_area)} unbuilt allowed`,
           color: UNDERUSED_GROUP_COLOR[UNDERUSED_GROUP[u.category]],
           size: u.unused_area ?? 0,
         }),
@@ -825,6 +872,7 @@ function AddressMap({
     layer === 'pipeline'
       ? [
           ...(Object.keys(STAGE_LABEL) as StageKey[]).map((k) => ({ label: STAGE_LABEL[k], color: STAGE_COLOR[k] })),
+          ...(near?.pipeline.some((p) => p.stalled) ? [{ label: STALLED_LABEL, color: STALLED_COLOR }] : []),
           { label: 'Recent filing (not yet verified)', color: STAGE_COLOR.under_review, ring: true },
         ]
       : layer === 'capacity'

@@ -3,6 +3,7 @@ import { fmtAcres, fmtInt, fmtPct, fmtSqft } from '../format'
 import { UNDERUSED_GROUP, UNDERUSED_GROUP_COLOR } from '../theme'
 import type { Meta, Neighborhood, UnderusedLot } from '../types'
 import { GapsNote, Source } from './Common'
+import { Term, Zone } from './Term'
 
 function flags(l: UnderusedLot) {
   const f: string[] = []
@@ -15,9 +16,11 @@ function flags(l: UnderusedLot) {
 
 export function Underused({ n, meta }: { n: Neighborhood; meta: Meta }) {
   const [showAll, setShowAll] = useState(false)
-  const { summary, lots, excluded_active_new_building, excluded_combined_site } = n.underused
+  const [cityOnly, setCityOnly] = useState(false)
+  const { summary, excluded_active_new_building, excluded_combined_site, city_owned: city, needs_rezoning: rezone } = n.underused
   const total = summary.reduce((a, s) => a + s.lots, 0)
   const acres = summary.reduce((a, s) => a + s.acres, 0)
+  const lots = cityOnly ? n.underused.lots.filter((l) => l.flag_city_owned) : n.underused.lots
   const shown = showAll ? lots : lots.slice(0, 10)
 
   return (
@@ -25,7 +28,17 @@ export function Underused({ n, meta }: { n: Neighborhood; meta: Meta }) {
       <h2 id="underused-h">Underused lots</h2>
       <p className="lede">
         <strong>{fmtInt(total)} lots</strong> ({fmtAcres(acres)}) in {n.name} are vacant, parking, or low-rise
-        commercial buildings on land where zoning allows housing.
+        commercial buildings on land where <Term id="zoning">zoning</Term> allows housing.
+        {city && city.lots > 0 && (
+          <>
+            {' '}
+            <strong>
+              {fmtInt(city.lots)} of them ({fmtAcres(city.acres)})
+            </strong>{' '}
+            {city.lots === 1 ? 'is' : 'are'} owned by the city, with {fmtSqft(city.unused_area)} of unbuilt floor area
+            allowed.
+          </>
+        )}
       </p>
 
       <div className="table-scroll">
@@ -55,9 +68,22 @@ export function Underused({ n, meta }: { n: Neighborhood; meta: Meta }) {
         </table>
       </div>
 
-      {lots.length > 0 && (
+      {n.underused.lots.length > 0 && (
         <>
           <h3>Lots with the most unbuilt room</h3>
+          {city && city.lots > 0 && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={cityOnly}
+                onChange={(e) => {
+                  setCityOnly(e.target.checked)
+                  setShowAll(false)
+                }}
+              />{' '}
+              Show only the {fmtInt(city.lots)} city-owned {city.lots === 1 ? 'lot' : 'lots'}
+            </label>
+          )}
           <div className="table-scroll">
             <table className="projects">
               <thead>
@@ -76,7 +102,9 @@ export function Underused({ n, meta }: { n: Neighborhood; meta: Meta }) {
                   <tr key={l.bbl}>
                     <th scope="row">{l.address || `Lot ${l.bbl}`}</th>
                     <td>{summary.find((s) => s.category === l.category)?.label}</td>
-                    <td>{l.zonedist1}</td>
+                    <td>
+                      <Zone code={l.zonedist1} stacked />
+                    </td>
                     <td className="num">{fmtSqft(l.lotarea)}</td>
                     <td className="num">{fmtPct(l.pct_built)}</td>
                     <td className="num">{fmtSqft(l.unused_area)}</td>
@@ -92,6 +120,47 @@ export function Underused({ n, meta }: { n: Neighborhood; meta: Meta }) {
             )}
           </div>
         </>
+      )}
+
+      {rezone && rezone.lots > 0 && (
+        <details className="table-view rezone">
+          <summary>
+            {fmtInt(rezone.lots)} more vacant or parking {rezone.lots === 1 ? 'lot' : 'lots'} would need a rezoning
+          </summary>
+          <p className="explain">
+            Another {fmtInt(rezone.lots)} vacant or parking {rezone.lots === 1 ? 'lot' : 'lots'} ({fmtAcres(rezone.acres)})
+            in {n.name} {rezone.lots === 1 ? 'sits' : 'sit'} where zoning doesn't allow housing at all, mostly
+            manufacturing districts. Housing could only go there after a <Term id="rezoning">rezoning</Term>.{' '}
+            {rezone.lots === 1 ? 'It isn’t' : 'They aren’t'} counted in any number above, and we give no floor area for{' '}
+            {rezone.lots === 1 ? 'it' : 'them'} because none is allowed today.
+          </p>
+          <div className="table-scroll">
+            <table>
+              <caption className="visually-hidden">Vacant and parking lots where housing isn't allowed, {n.name}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Type</th>
+                  <th scope="col" className="num">Lots</th>
+                  <th scope="col" className="num">Land</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rezone.summary.map((r) => (
+                  <tr key={r.category}>
+                    <th scope="row">{r.label}</th>
+                    <td className="num">{fmtInt(r.lots)}</td>
+                    <td className="num">{fmtAcres(r.acres)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="explain">
+            Only vacant land, parking lots and garages are counted here. Warehouses and stores in these districts are
+            left out: with no housing floor area allowed, there's no limit to measure "low-rise" against, and many are
+            working businesses. Lots under 2,000 sq ft, alley lots and park land are left out too.
+          </p>
+        </details>
       )}
 
       <GapsNote>
@@ -110,6 +179,11 @@ export function Underused({ n, meta }: { n: Neighborhood; meta: Meta }) {
           Lots under 2,000 sq ft, alley lots, NYCHA land, and government sites like schools and firehouses are left out.
         </li>
         <li>Being underused doesn't mean a lot is for sale or that building there is practical.</li>
+        <li>
+          "City-owned" comes from the owner type in city tax records. It doesn't mean the lot is available: some are in
+          use, leased, or already promised to a project. Land held by state, federal or other public bodies isn't
+          included.
+        </li>
         <li><strong>Not legal advice.</strong> Zoning figures are estimates, not a zoning determination.</li>
       </GapsNote>
       <Source>

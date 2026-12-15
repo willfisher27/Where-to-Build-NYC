@@ -105,6 +105,12 @@ Per the user: built-vs-allowed capacity and underused lots are the site's most d
 **D28 — Rename to "Where to Build NYC"; state % built once** (2026-12-15)
 Per the user: the site is renamed from "NYC Housing Near You" to "Where to Build NYC" (page title, home heading, breadcrumb, README) to match its focus on room to build. On neighborhood pages the % built and its bar appear only in the top summary; the lower section, retitled "How much it can grow," keeps the explanation, the unbuilt-floor-area box, the affordable bonus and the homes estimate. The Vercel project and URL are unchanged unless renamed in Vercel settings.
 
+**D29 — Stalled projects are set aside, using DCP's inactive rule** (2026-12-15)
+The Housing Database file on Open Data includes jobs DCP treats as inactive, so "Coming soon" totals were about 26% too high citywide (205,252 vs 162,429 net homes). Pipeline jobs with no Buildings Department action in the 3 years before the release cutoff are now "stalled": out of every total, shown beside it and listed separately. Three years is DCP's own cut-off, inferred by matching its NTA summary to within one unit for filed and approved jobs, so no new judgment call. This replaces the idea of a 5-years-since-permit rule. Stalled new-building jobs still keep a lot off the underused list. Methodology §2.
+
+**D30 — More context from data already in the pipeline; terms explained in place** (2026-12-15)
+Per the user, from a reviewed list: city rank in the top summary line; share of unbuilt floor area in the transit zone, with rank (§3); city-owned underused lots totaled and filterable (§4); a five-year trend and permits chart under Homes built (§1); a "would need a rezoning" bucket limited to vacant and parking lots (§4); plain-language definitions on tap, zoning codes labeled, and a method page in the site (§7). Not taken up from that list: borough averages, flood zones, building-size mix, affordable share, extra Compare measures, neighborhood search, shareable view links, cross-links to lot pages.
+
 ## Open — propose options, then ask
 
 **O1 — Overall architecture** → decided, see D14.

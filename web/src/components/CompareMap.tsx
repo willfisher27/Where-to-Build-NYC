@@ -57,7 +57,16 @@ export function CompareMap({
   const el = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<maplibregl.Map | null>(null)
   const [shapes, setShapes] = useState<Shapes | null>(null)
-  const [tip, setTip] = useState<{ x: number; y: number; code: string } | null>(null)
+  const [tip, setTipState] = useState<{ x: number; y: number; code: string; tap?: boolean } | null>(null)
+  // the neighborhood whose preview is showing, readable from the map's event handlers
+  const tipCode = useRef<string | null>(null)
+  // 'touch' while the last pointer on the map was a finger. Browsers also send a made-up mouse move
+  // before a tap's click, which would otherwise look like a hover.
+  const pointer = useRef('mouse')
+  const setTip = (t: { x: number; y: number; code: string; tap?: boolean } | null) => {
+    tipCode.current = t?.code ?? null
+    setTipState(t)
+  }
   const byCode = useMemo(() => new Map(index.map((r) => [r.code, r])), [index])
 
   // colors for the chosen measure
@@ -90,7 +99,15 @@ export function CompareMap({
     }
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     m.on('load', () => setMap(m))
+    const box = el.current
+    const onPointer = (e: PointerEvent) => {
+      pointer.current = e.pointerType
+    }
+    box.addEventListener('pointerdown', onPointer, true)
+    box.addEventListener('pointermove', onPointer, true)
     return () => {
+      box.removeEventListener('pointerdown', onPointer, true)
+      box.removeEventListener('pointermove', onPointer, true)
       setMap(null)
       m.remove()
     }
@@ -128,7 +145,7 @@ export function CompareMap({
       }
       map.on('mousemove', 'nta-fill', (e) => {
         const code = e.features?.[0]?.properties?.code as string | undefined
-        if (!code) return
+        if (!code || pointer.current === 'touch') return
         if (code !== hovered) {
           clear()
           hovered = code
@@ -144,7 +161,24 @@ export function CompareMap({
       })
       map.on('click', 'nta-fill', (e) => {
         const code = e.features?.[0]?.properties?.code as string | undefined
-        if (code) window.location.hash = code
+        if (!code) return
+        // With a mouse the preview is already showing (hover), so a click opens the neighborhood.
+        // On a touch screen there is no hover: the first tap shows the preview, a second tap opens it.
+        if (pointer.current !== 'touch' || tipCode.current === code) {
+          window.location.hash = code
+          return
+        }
+        clear()
+        hovered = code
+        map.setFeatureState({ source: 'ntas', id: code }, { hover: true })
+        setTip({ x: e.point.x, y: e.point.y, code, tap: true })
+      })
+      // a tap on the water or outside the city closes the preview
+      map.on('click', (e) => {
+        if (map.queryRenderedFeatures(e.point, { layers: ['nta-fill'] }).length === 0) {
+          clear()
+          setTip(null)
+        }
       })
     }
   }, [map, shapes, byCode, metric, scale, borough])
@@ -165,7 +199,7 @@ export function CompareMap({
           ref={el}
           className="map map-tall"
           role="region"
-          aria-label={`Map of neighborhoods shaded by ${metric.label.toLowerCase()}. Select a neighborhood to open it. The same numbers are in the table view.`}
+          aria-label={`Map of neighborhoods shaded by ${metric.label.toLowerCase()}. Select a neighborhood to open it (on a touch screen, tap once to preview and again to open). The same numbers are in the table view.`}
         />
         {t && (
           <div className="map-tip" style={{ left: tip.x + 12, top: tip.y + 12 }} aria-hidden>
@@ -174,7 +208,7 @@ export function CompareMap({
             <span>
               {t.non_residential ? 'Not ranked (mostly non-residential)' : `${metric.label}: ${metric.fmt(t)}`}
             </span>
-            <span className="map-tip-hint">Click to open</span>
+            <span className="map-tip-hint">{tip.tap ? 'Tap again to open' : 'Click to open'}</span>
           </div>
         )}
       </div>

@@ -43,7 +43,7 @@ There's a page for each of the city's 2020 Neighborhood Tabulation Areas (NTAs, 
 | **Map** | Every lot shaded by how much of its allowed floor area is built (darker = more room left). Shows whole blocks when zoomed out. Other layers show underused lots and projects that are coming soon. |
 | **How much it can grow** | How the % is calculated, the unbuilt floor area, the extra floor area allowed for buildings with affordable homes (City of Yes), and the homes estimate with its assumptions. |
 | **Underused lots** | Vacant lots, parking, garages and low-rise warehouses, retail and auto uses where housing is allowed, with counts, acreage and a list. |
-| **Coming soon** | Projects filed, under review, permitted or partly finished, plus very recent filings not yet checked by City Planning. |
+| **Coming soon** | Projects filed, under review, permitted or partly finished, plus very recent filings not yet checked by City Planning. Projects with no Buildings Department action in three years are shown apart as stalled and not counted. |
 | **Zoning changes** | Approved and pending rezonings, City neighborhood plans, and whether the area is in an Affordable Housing Fast Track district. |
 | **Built** | Net homes gained each year since 2010 (new buildings and alterations minus demolitions). |
 | **About the data** | Required caveats, sources and data dates. |

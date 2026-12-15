@@ -7,7 +7,7 @@ export function Home({ index, lastNta }: { index: NtaIndexRow[]; lastNta: string
   const n = index.filter((r) => !r.non_residential).length
   const last = index.find((r) => r.code === lastNta)
   return (
-    <main className="page home">
+    <main className="page home" id="main" tabIndex={-1}>
       <div className="hero">
         <h1>Where to Build NYC</h1>
         <p className="hero-lede">

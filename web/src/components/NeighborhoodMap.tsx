@@ -3,8 +3,12 @@ import type { ReactNode } from 'react'
 import { fmtDate, fmtPct, fmtSigned, fmtSqft } from '../format'
 import { BASEMAP, maplibregl } from '../maplibre'
 import { ROOM_LEGEND, addRoomLayers, showRoom } from '../roomLayer'
+import { zoneLabel } from '../glossary'
 import {
+  CITY_OWNED_STROKE,
   STAGE_COLOR,
+  STALLED_COLOR,
+  STALLED_LABEL,
   UNDERUSED_GROUP,
   UNDERUSED_GROUP_COLOR,
   UNDERUSED_GROUP_LABEL,
@@ -35,8 +39,10 @@ function toFeatures(n: Neighborhood) {
         geometry: { type: 'Point', coordinates: [p.lon!, p.lat!] },
         properties: {
           title: p.address || 'Unknown address',
-          body: `${p.type} · ${fmtSigned(p.units)} homes · filed ${fmtDate(p.filed)}`,
-          color: STAGE_COLOR[p.stage],
+          body: p.stalled
+            ? `${p.type} · ${fmtSigned(p.units)} homes · filed ${fmtDate(p.filed)} · stalled: no Buildings Department action since ${fmtDate(p.last_action)}, not counted`
+            : `${p.type} · ${fmtSigned(p.units)} homes · filed ${fmtDate(p.filed)}`,
+          color: p.stalled ? STALLED_COLOR : STAGE_COLOR[p.stage],
           size: Math.abs(p.units),
         },
       })),
@@ -52,10 +58,12 @@ function toFeatures(n: Neighborhood) {
           geometry: { type: 'Point', coordinates: [l.lon!, l.lat!] },
           properties: {
             title: l.address || `Lot ${l.bbl}`,
-            body: `${n.underused.summary.find((s) => s.category === l.category)?.label} · ${l.zonedist1} · ${fmtSqft(
-              l.lotarea,
-            )} lot · ${fmtPct(l.pct_built)} built · ${fmtSqft(l.unused_area)} unbuilt allowed`,
+            body: `${n.underused.summary.find((s) => s.category === l.category)?.label}${l.flag_city_owned ? ' · city-owned' : ''} · zoned ${l.zonedist1}${
+              zoneLabel(l.zonedist1) ? ` (${zoneLabel(l.zonedist1)})` : ''
+            } · ${fmtSqft(l.lotarea)} lot · ${fmtPct(l.pct_built)} built · ${fmtSqft(l.unused_area)} unbuilt allowed`,
             color: UNDERUSED_GROUP_COLOR[group],
+            stroke: l.flag_city_owned ? CITY_OWNED_STROKE : '#ffffff',
+            strokeWidth: l.flag_city_owned ? 2.5 : 1.5,
             size: l.unused_area,
           },
         }
@@ -143,8 +151,8 @@ export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['ti
               id !== 'underused'
                 ? ['interpolate', ['linear'], ['sqrt', ['get', 'size']], 0, 4, 10, 8, 30, 18]
                 : ['interpolate', ['linear'], ['sqrt', ['get', 'size']], 0, 4, 100, 7, 400, 16],
-            'circle-stroke-color': ring ? ['get', 'color'] : '#ffffff',
-            'circle-stroke-width': ring ? 2.5 : 1.5,
+            'circle-stroke-color': ring ? ['get', 'color'] : ['coalesce', ['get', 'stroke'], '#ffffff'],
+            'circle-stroke-width': ring ? 2.5 : ['coalesce', ['get', 'strokeWidth'], 1.5],
             'circle-opacity': ring ? 0.85 : 0.9,
           },
         })
@@ -191,14 +199,20 @@ export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['ti
     layer === 'pipeline'
       ? [
           ...n.pipeline.stages.map((s) => ({ label: s.label, color: STAGE_COLOR[s.stage] })),
+          ...(n.pipeline.projects.some((p) => p.stalled) ? [{ label: STALLED_LABEL, color: STALLED_COLOR }] : []),
           { label: 'Recent filing (not yet verified)', color: STAGE_COLOR.under_review, ring: true },
         ]
       : layer === 'capacity'
         ? ROOM_LEGEND
-        : (Object.keys(UNDERUSED_GROUP_LABEL) as (keyof typeof UNDERUSED_GROUP_LABEL)[]).map((k) => ({
-          label: UNDERUSED_GROUP_LABEL[k],
-          color: UNDERUSED_GROUP_COLOR[k],
-        }))
+        : [
+            ...(Object.keys(UNDERUSED_GROUP_LABEL) as (keyof typeof UNDERUSED_GROUP_LABEL)[]).map((k) => ({
+              label: UNDERUSED_GROUP_LABEL[k],
+              color: UNDERUSED_GROUP_COLOR[k],
+            })),
+            ...(n.underused.lots.some((l) => l.flag_city_owned)
+              ? [{ label: 'City-owned (dark outline)', color: CITY_OWNED_STROKE, ring: true }]
+              : []),
+          ]
 
   return (
     <section id="map" aria-labelledby="map-h">

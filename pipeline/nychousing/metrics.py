@@ -79,6 +79,24 @@ BOROUGHS = {"1": "Manhattan", "2": "Bronx", "3": "Brooklyn", "4": "Queens", "5":
 UNDERUSED_PCT_THRESHOLD = 0.25
 MIN_UNDERUSED_LOT_AREA = 2000  # sq ft
 
+# §4 "would need a rezoning": the lot types that don't depend on a built share
+REZONE_CATEGORIES = {
+    "vacant": "Vacant land",
+    "surface_parking": "Surface parking",
+    "parking_garage": "Parking garage",
+}
+
+# §2 stalled jobs: no Buildings Department action in this many years before the Housing Database
+# cutoff. Same rule as the `inactive` column of DCP's NTA summary (kyz5-72x5), see D29.
+STALLED_YEARS = 3
+
+# §3 room near transit: PLUTO TrnstZone values that make up the Greater Transit Zone
+TRANSIT_ZONES = (
+    "Manhattan Core and Long Island City Parking Areas",
+    "Inner Transit Zone",
+    "Outer Transit Zone",
+)
+
 
 def _sql_list(values: tuple[str, ...]) -> str:
     return "(" + ", ".join(f"'{v}'" for v in values) + ")"
@@ -140,6 +158,21 @@ def recent_filings(con: duckdb.DuckDBPyConnection, cutoff: str) -> list[str]:
         """
     )
     return [r[0] for r in con.execute("SELECT DISTINCT status FROM recent WHERE unmapped").fetchall()]
+
+
+def mark_stalled(con: duckdb.DuckDBPyConnection, cutoff: str) -> None:
+    """§2 stalled jobs (D29) -> column hdb.stalled.
+
+    A job that is filed, under review or permitted (status 1-3) and whose last Buildings Department
+    action (DateLstUpd) is more than STALLED_YEARS before the Housing Database cutoff. Jobs with no
+    last-action date are not stalled.
+    """
+    con.execute("ALTER TABLE hdb ADD COLUMN IF NOT EXISTS stalled BOOLEAN")
+    con.execute(
+        f"""UPDATE hdb SET stalled = coalesce(
+                status_code BETWEEN 1 AND 3
+                AND datelstupd < DATE '{cutoff}' - INTERVAL {STALLED_YEARS} YEAR, false)"""
+    )
 
 
 def _qh_far() -> str:
@@ -222,7 +255,19 @@ def lot_metrics(con: duckdb.DuckDBPyConnection) -> None:
             coalesce(lower(splitzone), '') IN ('y', 'true') AS flag_splitzone,  -- Open Data: 'true'/'false'
             coalesce(areasource, '') = '5' AS flag_area_estimated,
             edesignum IS NOT NULL AS flag_edesig,
-            coalesce(ownertype, '') = 'C' AS flag_city_owned
+            coalesce(ownertype, '') = 'C' AS flag_city_owned,
+            -- §3 room near transit: in the Greater Transit Zone
+            coalesce(transitzone, '') IN {_sql_list(TRANSIT_ZONES)} AS in_transit_zone,
+            -- §4 "would need a rezoning": vacant and parking lots where zoning allows no housing at all
+            CASE
+                WHEN housing_allowed OR coalesce(affresfar, 0) > 0
+                     OR coalesce(zonedist1, '') IN ('', 'PARK', 'BPC') THEN NULL
+                WHEN is_nycha OR coalesce(lottype, '') IN ('8', '9')
+                     OR coalesce(lotarea, 0) < {MIN_UNDERUSED_LOT_AREA} THEN NULL
+                WHEN bldgclass IN {_sql_list(VACANT)} THEN 'vacant'
+                WHEN bldgclass IN {_sql_list(SURFACE_PARKING)} THEN 'surface_parking'
+                WHEN bldgclass IN {_sql_list(GARAGE)} THEN 'parking_garage'
+            END AS rezone_category
         FROM area
         """
     )
@@ -304,6 +349,9 @@ def nta_capacity(con: duckdb.DuckDBPyConnection) -> None:
             sum(allowed_aff_area) FILTER (WHERE capacity_eligible) AS allowed_aff_area,
             -- D25/D26: unbuilt allowed floor area (over-built lots add 0)
             sum(allowed_std_area - counted_built) FILTER (WHERE capacity_eligible) AS room_area,
+            -- §3 room near transit: the part of room_area on lots in the Greater Transit Zone
+            coalesce(sum(allowed_std_area - counted_built)
+                FILTER (WHERE capacity_eligible AND in_transit_zone), 0) AS room_transit,
             sum(counted_built) FILTER (WHERE capacity_eligible)
                 / nullif(sum(allowed_std_area) FILTER (WHERE capacity_eligible), 0) AS pct_built_std,
             sum(counted_built_aff) FILTER (WHERE capacity_eligible)
@@ -333,9 +381,26 @@ def nta_underused(con: duckdb.DuckDBPyConnection) -> None:
             underused_category AS category,
             count(*) AS lots,
             sum(lotarea) / 43560.0 AS acres,
-            sum(greatest(allowed_std_area - built_area, 0)) AS unused_area
+            sum(greatest(allowed_std_area - built_area, 0)) AS unused_area,
+            -- city-owned (OwnerType C) lots among them
+            count(*) FILTER (WHERE flag_city_owned) AS city_lots,
+            coalesce(sum(lotarea) FILTER (WHERE flag_city_owned), 0) / 43560.0 AS city_acres,
+            coalesce(sum(greatest(allowed_std_area - built_area, 0)) FILTER (WHERE flag_city_owned), 0) AS city_unused_area
         FROM lot_metrics
         WHERE underused_category IS NOT NULL AND nta2020 IS NOT NULL
+        GROUP BY ALL
+        """
+    )
+
+
+def nta_rezone(con: duckdb.DuckDBPyConnection) -> None:
+    """§4 "would need a rezoning": vacant and parking lots where housing isn't allowed -> table nta_rezone."""
+    con.execute(
+        """
+        CREATE OR REPLACE TABLE nta_rezone AS
+        SELECT nta2020, rezone_category AS category, count(*) AS lots, sum(lotarea) / 43560.0 AS acres
+        FROM lot_metrics
+        WHERE rezone_category IS NOT NULL AND nta2020 IS NOT NULL
         GROUP BY ALL
         """
     )
@@ -374,11 +439,18 @@ def permits_by_year(con: duckdb.DuckDBPyConnection) -> None:
 
 
 def pipeline(con: duckdb.DuckDBPyConnection) -> None:
-    """§2 pipeline totals by stage -> table nta_pipeline (statuses 1-4 only)."""
+    """§2 pipeline totals by stage -> table nta_pipeline (statuses 1-4 only).
+
+    net/jobs leave out stalled jobs (D29); those are in stalled_net/stalled_jobs.
+    """
     con.execute(
         """
         CREATE OR REPLACE TABLE nta_pipeline AS
-        SELECT nta2020, status_code, sum(classanet) AS net, count(*) AS jobs
+        SELECT nta2020, status_code,
+               coalesce(sum(classanet) FILTER (WHERE NOT stalled), 0) AS net,
+               count(*) FILTER (WHERE NOT stalled) AS jobs,
+               coalesce(sum(classanet) FILTER (WHERE stalled), 0) AS stalled_net,
+               count(*) FILTER (WHERE stalled) AS stalled_jobs
         FROM hdb
         WHERE status_code BETWEEN 1 AND 4
         GROUP BY ALL
@@ -387,12 +459,14 @@ def pipeline(con: duckdb.DuckDBPyConnection) -> None:
 
 
 def run_all(con: duckdb.DuckDBPyConnection, cutoff: str) -> list[str]:
+    mark_stalled(con, cutoff)
     unmapped = recent_filings(con, cutoff)
     nta_recent(con)
     lot_metrics(con)
     combined_sites(con)  # D24: may clear underused_category, so before nta_underused
     nta_capacity(con)
     nta_underused(con)
+    nta_rezone(con)
     built_by_year(con)
     permits_by_year(con)
     pipeline(con)

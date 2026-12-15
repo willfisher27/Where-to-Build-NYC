@@ -61,9 +61,9 @@ export function Acknowledgements({ meta }: { meta: Meta }) {
         </li>
       </ol>
       <p>
-        Every number here comes from public NYC Open Data. Read the full{' '}
-        <a href={`${REPO}/blob/main/docs/methodology.md`}>methodology</a> or the{' '}
-        <a href={REPO}>source code</a>. Page built {fmtDate(meta.built_at)}.
+        Every number here comes from public NYC Open Data. Read <a href="#method">how we figure this</a>, with a
+        plain-language list of the terms we use, or the <a href={REPO}>source code</a>. Page built{' '}
+        {fmtDate(meta.built_at)}.
       </p>
     </footer>
   )

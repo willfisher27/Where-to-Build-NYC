@@ -12,6 +12,7 @@ This is the source of truth for every metric shown in the dashboard. Code must m
 - **Source:** DCP Housing Database (project-level).
 - **Net units completed** in year Y = sum of Class A net unit change for jobs whose completion year = Y, across new buildings, alterations, and demolitions (demolitions are negative).
 - Show by year, 2010 → latest release. Also show cumulative net change.
+- **Speeding up or slowing down:** net units in the last five full years against the five before (26Q2: 2021–2025 vs 2016–2020). A year the release covers only in part (2026 through June) isn't a full year. Within 10% of each other reads as "about the same pace." The same comparison is given for permits, and a chart shows net units permitted per year (`PermitYear`, statuses 3–5, so it includes permitted jobs that later stalled). Permits lead completions: for completed new buildings that added homes, the median time from permit to completion is 2.25 years (middle half 1.4–3.6; 23,366 jobs, 26Q2.1), worded "about two years." Unit-tested in `web/tests/trend.test.ts`.
 - **Comparing neighborhoods:** net units per 1,000 homes counted in the **2020 Census** (`cenunits20` from DCP's Housing Database NTA summary, `kyz5-72x5`). The 2020 NTA summary only carries a 2020 count, so the baseline already includes homes built 2010–2020; say "per 1,000 homes in 2020" in the UI. Pipeline comparisons use permitted + partly finished units (statuses 3–4) per 1,000 homes.
 
 ## 2. Pipeline ("coming soon")
@@ -26,10 +27,13 @@ Stages come straight from the Housing Database `Job_Status` values. The strings 
 | `5. Completed Construction` | Built | U, X, or CO issued | Counts toward "Built." Demolitions: complete at status X, but DCP sets the completion date to the status Q date, since that's roughly when the building has to be vacated |
 | `9. Withdrawn` | — | 3 | Withdrawn by the applicant. Hidden |
 
-- Inactive projects are excluded from the standard project-level file (`br6q-ssj3`), but withdrawn jobs (`9.`) are still in it and must be filtered out.
+- The project-level file on Open Data (`br6q-ssj3`) still contains withdrawn jobs (`9.`), which must be filtered out, and jobs DCP treats as inactive, which are handled as stalled (next point).
+- **Stalled jobs (D29).** A job with status 1–3 whose last Buildings Department action (`DateLstUpd`) is more than 3 years before the Housing Database cutoff (26Q2: before 2023-06-30) is **stalled**. Stalled jobs are left out of every pipeline total (neighborhood, Compare, citywide, nearby) and shown beside them as "Stalled: no action in 3+ years, not counted," with their own list and a gray map color. Partly finished jobs (status 4) are never stalled; a job with no last-action date is not stalled.
+  - This is the rule behind the `inactive` column of DCP's NTA summary (`kyz5-72x5`), found by matching totals. 26Q2.1, ours vs DCP: filed 57,742 vs 57,743; approved 13,682 vs 13,681; permitted 90,181 vs 90,290; set aside 42,823 vs 42,700 (18,176 jobs). `pipeline/tests/test_sanity.py` checks each within 0.5%.
+  - Stalled new-building jobs still keep their lot off the underused list (§4), since a stalled job can restart.
 - **Built over time uses `ClassANet` grouped by `CompltYear`** (DCP's year of `DateComplt`). Note that demolitions are dated at permit (status Q), not physical sign-off.
 - **Permits per year** use `PermitYear` (status Q), per DCP's guidance.
-- **Pipeline totals** = sum of `ClassANet` for statuses 1–4. Show statuses 1–2 ("filed / under review") separately from 3–4 ("permitted / partly finished"), since early-stage jobs are much less certain.
+- **Pipeline totals** = sum of `ClassANet` for statuses 1–4, stalled jobs excluded. Show statuses 1–2 ("filed / under review") separately from 3–4 ("permitted / partly finished"), since early-stage jobs are much less certain.
 - **Partial Complete jobs:** the public file has no completed-units count (DCP's `classa_complt_pct` is internal). v1: count the whole job as pipeline and label it "partly finished." Optional approximation: treat `min(Units_CO, ClassAProp)` as already built, noting that `Units_CO` can include Class B and hotel units.
 - **Neighborhood assignment:** use the file's own `NTA2020` field (assigned by DCP), not a spatial join.
 
@@ -88,6 +92,8 @@ std_FAR   = max(ResidFAR, wide_frac × wide + (1 − wide_frac) × narrow)
 - Street widths come from the Digital City Map (`g6zj-tzgn`, mapped width `streetwidt`). The street line is the centerline buffered by half the mapped width; the reach is that plus 100 ft, measured against MapPLUTO lot polygons in EPSG:2263. Widths are text: we take the smallest number in it ("60-75" → 60) and treat anything with "<" or no number (n/a, Unknown) as narrow, so the limit is only raised when the map shows a wide street. Bridges, viaducts, tunnels, walkways and stairs don't count.
 - Checked 2026-12-08 against DOB-approved zoning floor area (job filings `ic3t-wcy2`) for 2,008 single new buildings completed since 2015 on R6, R7-1, R7-2 and R8 lots: on R6 lots mostly near a wide street the median approved FAR was 2.99 (vs. 2.20 on narrow streets), and the share above our limit fell from 81% to 42%. About half of that remainder fits within `AffResFAR` (affordable bonuses); the rest is likely commercial or community-facility floor area, which DOB's figure includes, older bonuses, or filing errors.
 - Not modeled: the R8 affordable/senior bonus near wide streets outside Mandatory Inclusionary Housing areas (8.64), the special wide-street rules for C5-3, C6-4 and C6-6, and street widths that differ from the mapped width.
+
+**Room near transit.** `room_transit` = the part of `room_area` (below) on lots in the Greater Transit Zone: PLUTO `TrnstZone` is `Manhattan Core and Long Island City Parking Areas`, `Inner Transit Zone` or `Outer Transit Zone`. Shown as a share of the neighborhood's unbuilt floor area, with the citywide share (26v3: 66%, 1.63 of 2.45 billion sq ft) and the neighborhood's rank by `room_transit` (most first, §7). `Beyond the Greater Transit Zone`, `Special 25-241 Parking Provisions` (33,719 lots) and lots with no value count as not near transit. It is the city's zone map, not a distance to a station; the UI says so.
 
 **Headline figure:** % of the standard maximum (`std_FAR`). Secondary: "with affordable housing, zoning allows up to Y% more," from `AffResFAR`.
 
@@ -163,7 +169,9 @@ Community gardens are already out: PLUTO reclassifies GreenThumb gardens on vaca
 
 **Neighborhood metrics:** count and acreage by category; unused floor area on underused lots (`allowed_std_area − built_area`).
 
-**Separate bucket (optional):** the same lot types in districts where housing isn't allowed (`ResidFAR = 0`, mostly M districts) → "would need a rezoning."
+**City-owned underused lots.** Count, acreage and unused floor area of the underused lots with `OwnerType = 'C'` (26v3: 3,204 of 18,245), stated in the section's first paragraph. The lot table can be filtered to them and the map gives them a dark outline. Other public owners (`O` state/federal/authority, `M` mixed, `X` tax-exempt) aren't included. UI caveat: city-owned doesn't mean available.
+
+**Would need a rezoning (separate bucket, never in a total).** Lots where zoning allows no housing (`ResidFAR = 0`, no `AffResFAR`, a zoning district other than `PARK` or `BPC`; mostly M districts) that are vacant, surface parking or a parking garage by the building classes above, with the same exclusions (NYCHA, `LotType` 8/9, under 2,000 sq ft). Count and acreage by type; no floor area, since none is allowed. Warehouses and low-rise retail/auto are left out: their rule needs a share of allowed residential floor area, which doesn't exist here, and counting every low-rise industrial building would list working businesses. 26v3: 3,895 lots citywide. Shown collapsed under the underused lots.
 
 **Caveat in UI:** building classes lag reality. A lot may already be under construction or used differently than DOF records show. Note that DOF reverts a new building to a vacant class if it isn't finished by April 14 of the assessment year, so some "vacant" lots are active construction sites (the pipeline exclusion catches most of these).
 
@@ -210,11 +218,15 @@ Explains where §3's allowed floor area may be out of date or about to change. N
 - **% of allowed floor area built** (default, §3 with D26): fixed bins under 50%, 50–60%, 60–70%, 70–80%, 80% or more; darker = more room left, the lot map's blues. Narrower than the lot map's quarters because neighborhoods cluster (26v3: the middle 80% fall between 49% and 76%).
 - **Underused land** (acres, §4), **permitted per 1,000 homes** and **built per 1,000 homes** (§Geography): quintile bins across residential NTAs, cut points rounded to two significant figures (duplicates merged); darker = more.
 - Non-residential NTAs (`NTAType` ≠ 0: parks, cemeteries, airports) aren't ranked and use the lot map's park green; a residential NTA with no value uses the "not counted" gray.
-- Choosing a borough zooms the map to it and fades the rest; selecting a neighborhood opens its page. The table is the keyboard and screen-reader equivalent.
+- Choosing a borough zooms the map to it and fades the rest; selecting a neighborhood opens its page (on a touch screen the first tap shows the preview and the second opens it). The table is the keyboard and screen-reader equivalent.
+
+**Rank on the neighborhood page.** Among residential NTAs with a value (197 on 26v3), computed in the browser from `ntas.json`; ties share the better place. Two ranks are shown: % of allowed floor area built, least built first ("Nth of 197 for the share left to build"), in the top summary; and `room_transit`, most first, beside the transit share (§3). Unit-tested in `web/tests/rank.test.ts`.
+
+**Plain-language terms and the method page.** Terms the site can't avoid (floor area, FAR, zoning district, transit zone, Mandatory Inclusionary Housing, City of Yes, BBL and others) have one- or two-sentence definitions in `web/src/glossary.ts`, shown on tap where the term appears and listed on the method page (`#method`), which also renders this document. Zoning district codes get a rough label from the letter and number (R1–2 low-density, mostly one-family houses; R3–5 low-density houses and small apartment buildings; R6–7 medium-density; R8–10 high-density; C and M by number; `M…/R…` mixed). The label is a description, not a rule.
 
 ## Required acknowledgements (must appear in the UI)
 1. **Floor area isn't homes.** Capacity is floor area; actual units depend on unit sizes, building design, and other zoning rules. Home counts (§3, D25) are a rough range with their assumption shown beside them.
-2. **Coming-soon gaps.** Projects that don't need public review don't appear until they file with DOB. A permit doesn't mean construction has started, and some permitted projects stall.
+2. **Coming-soon gaps.** Projects that don't need public review don't appear until they file with DOB. A permit doesn't mean construction has started, and some permitted projects stall. Stalled projects (§2) are shown apart and not counted; some will restart.
 3. **Recent filings are unverified.** DOB NOW data is applicant-reported and newer than City Planning's last review.
 4. **Informal housing isn't counted.** Illegal conversions and unpermitted units (e.g. some basement apartments) aren't in the data.
 5. **Address matching can fail.** Some addresses, especially hyphenated Queens addresses and condos, may not match.

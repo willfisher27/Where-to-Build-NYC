@@ -1,6 +1,7 @@
 // "Room to grow" on a map (methodology.md §3): lots shaded by % of allowed floor area built, from
 // the PMTiles on R2. Zoom 13+ draws each lot; zooms 10-12 draw whole tax blocks (same formula,
 // summed over the block), so the layer never disappears as you zoom out.
+import { zoneLabel } from './glossary'
 import { maplibregl, popup } from './maplibre'
 import { NOT_COUNTED, ROOM_BINS } from './theme'
 import type { Meta } from './types'
@@ -53,7 +54,8 @@ export function addRoomLayers(m: maplibregl.Map, tiles: NonNullable<Meta['tiles'
   m.on('click', 'room-lots', (e) => {
     const p = e.features?.[0]?.properties as { bbl: string; p?: number; z?: string; c?: number } | undefined
     if (!p) return
-    popup(m, e.lngLat, `Lot ${p.bbl}`, p.p != null ? `${p.z ?? ''} · ${p.p}% of allowed floor area built` : `${p.z ?? 'No zoning district'} · ${reason(p.c)}`)
+    const zone = p.z ? `Zoned ${p.z}${zoneLabel(p.z) ? ` (${zoneLabel(p.z)})` : ''}` : 'No zoning district'
+    popup(m, e.lngLat, `Lot ${p.bbl}`, p.p != null ? `${zone} · ${p.p}% of allowed floor area built` : `${zone} · ${reason(p.c)}`)
   })
   m.on('click', 'room-blocks', (e) => {
     const p = e.features?.[0]?.properties as { b: string; p?: number; c?: number } | undefined

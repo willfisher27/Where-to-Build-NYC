@@ -40,6 +40,8 @@ export default defineConfig(({ mode }) => {
   process.env.GEOCLIENT_SUBSCRIPTION_KEY ??= env.GEOCLIENT_SUBSCRIPTION_KEY
   return {
     plugins: [react(), localApi()],
+    // the method page imports ../docs/methodology.md, which sits outside web/
+    server: { fs: { allow: ['..'] } },
     // see src/data.ts: data URLs carry the pipeline build time, so a deploy never mixes versions
     define: { __DATA_VERSION__: JSON.stringify(dataVersion()) },
   }

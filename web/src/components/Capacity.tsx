@@ -1,11 +1,23 @@
 import { fmtInt, fmtPct, fmtSqft } from '../format'
-import type { Meta, Neighborhood } from '../types'
+import { ordinal, rankOf } from '../rank'
+import type { Meta, Neighborhood, NtaIndexRow } from '../types'
 import { jumpTo } from '../jump'
 import { homesText, sizeFor } from '../homes'
 import { GapsNote, Source } from './Common'
 import { HomeSizeAssumption } from './Homes'
+import { Term } from './Term'
 
-export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta; citywidePct: number }) {
+export function Capacity({
+  n,
+  meta,
+  index,
+  citywidePct,
+}: {
+  n: Neighborhood
+  meta: Meta
+  index: NtaIndexRow[]
+  citywidePct: number
+}) {
   const c = n.capacity
   const pct = c.pct_built_std
   if (pct == null || !c.allowed_std_area) {
@@ -24,6 +36,12 @@ export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta
   const size = sizeFor(meta.home_size, n.code)
   const underLots = n.underused.summary.reduce((a, u) => a + u.lots, 0)
   const underRoom = n.underused.summary.reduce((a, u) => a + u.unused_area, 0)
+  // §3 room near transit: the part of the unbuilt floor area on lots in the Greater Transit Zone
+  const transit = c.room_transit
+  const transitShare = transit != null && unused > 0 ? transit / unused : null
+  const transitRank = rankOf(index, n.code, (r) => r.room_transit, 'desc')
+  const city = meta.citywide
+  const cityTransitShare = city.room_transit != null && city.room_area ? city.room_transit / city.room_area : null
 
   return (
     <section id="capacity" aria-labelledby="capacity-h">
@@ -50,11 +68,41 @@ export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta
             <span className="stat-sub">more floor area allowed</span>
           </div>
         )}
+        {transitShare != null && (
+          <div className="stat">
+            <span className="stat-label">Near transit</span>
+            <span className="stat-value">{fmtPct(transitShare)}</span>
+            <span className="stat-sub">of the unbuilt floor area ({fmtSqft(transit)})</span>
+          </div>
+        )}
       </div>
+      {transitShare != null && (
+        <p className="explain">
+          {transit! > 0 ? (
+            <>
+              {fmtPct(transitShare)} of the unbuilt floor area here, {fmtSqft(transit)}, is on lots in the{' '}
+              <Term id="transit_zone">transit zone</Term>: the areas the city maps as close to subways and rail.
+              {transitRank && (
+                <>
+                  {' '}
+                  That is the {ordinal(transitRank.rank)} most room near transit of {fmtInt(transitRank.of)}{' '}
+                  neighborhoods.
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              None of the unbuilt floor area here is in the <Term id="transit_zone">transit zone</Term>, the areas the
+              city maps as close to subways and rail.
+            </>
+          )}
+          {cityTransitShare != null && ` Citywide, ${fmtPct(cityTransitShare)} of the room to build is in the transit zone.`}
+        </p>
+      )}
       {c.extra_aff_pct != null && c.extra_aff_pct > 0.0005 && (
         <p className="explain">
           Buildings that include affordable homes may build up to {fmtPct(c.extra_aff_pct, c.extra_aff_pct < 0.1 ? 1 : 0)} more
-          floor area under the City of Yes rules. Counting that bonus, {n.name} has built {fmtPct(c.pct_built_aff)} of what's allowed.
+          floor area under the <Term id="city_of_yes">City of Yes</Term> rules. Counting that bonus, {n.name} has built {fmtPct(c.pct_built_aff)} of what's allowed.
         </p>
       )}
 
@@ -104,6 +152,10 @@ export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta
         </li>
         <li>Parks, cemeteries, transportation and utility sites, and NYCHA developments are left out.</li>
         <li>
+          "Near transit" uses the city's transit zone map, not the distance from each lot to a station. A few areas
+          outside that zone have their own parking rules; they count as not near transit.
+        </li>
+        <li>
           Rezonings approved after {meta.releases.pluto.source_dates.zoning} aren't reflected yet; see{' '}
           <a href="#zoning" onClick={(e) => jumpTo(e, 'zoning')}>Zoning changes</a>.
         </li>
@@ -113,7 +165,8 @@ export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta
       <Source>
         Source: NYC Department of City Planning, PLUTO {meta.releases.pluto.version} (zoning as of{' '}
         {meta.releases.pluto.source_dates.zoning}; building data as of {meta.releases.pluto.source_dates.dof_tax_data}).
-        Allowed area = maximum residential FAR × lot area.
+        Allowed area = maximum residential <Term id="far">floor area ratio (FAR)</Term> × lot area. Transit zone from
+        PLUTO.
       </Source>
     </section>
   )

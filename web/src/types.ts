@@ -26,9 +26,15 @@ export interface Meta {
   combined_lots: { used_threshold: number; sites: number; lots: number }
   sources: Record<string, { id: string; title: string; pulled_at: string; rows: number }>
   years: [number, number]
+  /** D29: years without Buildings Department action before a pipeline job counts as stalled */
+  stalled_years?: number
   citywide: {
     built_net: number
+    /** active pipeline only (stalled jobs are in pipeline_stalled) */
     pipeline_net: number
+    pipeline_stalled?: number
+    room_area?: number
+    room_transit?: number
     recent_net: number
     recent_jobs: number
     pct_built_std: number
@@ -52,6 +58,9 @@ export interface NtaIndexRow {
   recent_net: number
   pct_built_std: number | null
   extra_aff_pct: number | null
+  /** unbuilt allowed floor area, and the part of it in the Greater Transit Zone (§3) */
+  room_area?: number | null
+  room_transit?: number | null
   underused_lots: number
   underused_acres: number
 }
@@ -76,6 +85,9 @@ export interface PipelineProject {
   filed: string | null
   permitted: string | null
   floors: number | null
+  /** D29: no Buildings Department action in 3+ years; not in the pipeline totals */
+  stalled?: boolean
+  last_action?: string | null
   lat: number | null
   lon: number | null
 }
@@ -105,6 +117,8 @@ export interface Capacity {
   counted_built_area?: number
   /** D25: unbuilt allowed floor area, lots over their limit counted as 0 */
   room_area?: number
+  /** the part of room_area on lots in the Greater Transit Zone */
+  room_transit?: number
   pct_built_std: number | null
   pct_built_aff: number | null
   extra_aff_pct: number | null
@@ -147,9 +161,11 @@ export interface Neighborhood {
   built: { series: BuiltYear[]; total: number }
   permits: { year: number; net: number; jobs: number }[]
   pipeline: {
-    stages: { stage: StageKey; label: string; units: number; jobs: number }[]
+    stages: { stage: StageKey; label: string; units: number; jobs: number; stalled_units?: number; stalled_jobs?: number }[]
     early_units: number
     late_units: number
+    stalled_units?: number
+    stalled_jobs?: number
     projects: PipelineProject[]
   }
   recent: {
@@ -162,6 +178,10 @@ export interface Neighborhood {
   underused: {
     summary: { category: UnderusedKey; label: string; lots: number; acres: number; unused_area: number }[]
     lots: UnderusedLot[]
+    /** city-owned lots among the underused lots */
+    city_owned?: { lots: number; acres: number; unused_area: number }
+    /** §4: vacant and parking lots where zoning allows no housing; not in any total */
+    needs_rezoning?: { summary: { category: UnderusedKey; label: string; lots: number; acres: number }[]; lots: number; acres: number }
     excluded_active_new_building: number
     excluded_combined_site: number
   }
@@ -242,6 +262,7 @@ export interface NearPipeline extends NearPoint {
   units: number
   affordable_units: number | null
   filed: string | null
+  stalled?: boolean
 }
 export interface NearRecent extends NearPoint {
   job: string

@@ -19,11 +19,11 @@ const COLUMNS: { key: Key; label: string; help: string; num: boolean; fmt: (r: N
   {
     key: 'pipeline_late_per_1000',
     label: 'Permitted per 1,000 homes',
-    help: 'Net homes permitted or partly finished, per 1,000 homes in 2020.',
+    help: 'Net homes permitted or partly finished, per 1,000 homes in 2020. Stalled projects (no action in 3+ years) are left out.',
     num: true,
     fmt: (r) => fmtSigned(Math.round(r.pipeline_late_per_1000 ?? 0)),
   },
-  { key: 'pipeline_late', label: 'Permitted', help: 'Net homes permitted or partly finished.', num: true, fmt: (r) => fmtSigned(r.pipeline_late) },
+  { key: 'pipeline_late', label: 'Permitted', help: 'Net homes permitted or partly finished. Stalled projects are left out.', num: true, fmt: (r) => fmtSigned(r.pipeline_late) },
   {
     key: 'built_per_1000',
     label: 'Built per 1,000 homes',

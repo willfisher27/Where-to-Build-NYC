@@ -19,6 +19,12 @@ export const STAGE_COLOR: Record<StageKey, string> = {
   partly_finished: '#1757ac',
 }
 
+// D29: stalled projects (no Buildings Department action in 3+ years): neutral, outside the stage ramp
+export const STALLED_COLOR = '#8a8a8a'
+export const STALLED_LABEL = 'Stalled (no action in 3+ years, not counted)'
+// city-owned underused lots get a dark outline on the map
+export const CITY_OWNED_STROKE = '#191919'
+
 // Underused lots on the map: folded to 3 groups (all-pairs cap for point maps).
 export const UNDERUSED_GROUP: Record<UnderusedKey, 'vacant' | 'parking' | 'lowrise'> = {
   vacant: 'vacant',

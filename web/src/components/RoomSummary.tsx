@@ -1,11 +1,14 @@
 import { fmtInt, fmtPct, fmtSqft } from '../format'
 import { homesShort, sizeFor } from '../homes'
 import { jumpTo } from '../jump'
-import type { Meta, Neighborhood } from '../types'
+import { ordinal, rankOf } from '../rank'
+import type { Meta, Neighborhood, NtaIndexRow } from '../types'
+import { FloorAreaExplainer } from './FloorArea'
+import { Term } from './Term'
 
 // Top of a neighborhood page, before the map: how much room zoning leaves (methodology §3, D25/D26).
 // The full explanation, caveats and sources are in the "How much it can grow" section below.
-export function RoomSummary({ n, meta }: { n: Neighborhood; meta: Meta }) {
+export function RoomSummary({ n, meta, index }: { n: Neighborhood; meta: Meta; index: NtaIndexRow[] }) {
   const c = n.capacity
   const pct = c.pct_built_std
   if (pct == null || !c.allowed_std_area)
@@ -19,13 +22,23 @@ export function RoomSummary({ n, meta }: { n: Neighborhood; meta: Meta }) {
   const size = sizeFor(meta.home_size, n.code)
   const underLots = n.underused.summary.reduce((a, u) => a + u.lots, 0)
   const underRoom = n.underused.summary.reduce((a, u) => a + u.unused_area, 0)
+  // §7: place among residential neighborhoods, least built (most left to build) first
+  const rank = rankOf(index, n.code, (r) => r.pct_built_std, 'asc')
 
   return (
     <section className="room-summary" aria-labelledby="room-summary-h">
       <h2 id="room-summary-h">Room left to build</h2>
       <p className="lede">
-        {n.name} has built <strong>{fmtPct(pct)}</strong> of the floor area its zoning allows, leaving{' '}
-        <strong>{fmtSqft(room)}</strong> unbuilt. Citywide the figure is {fmtPct(meta.citywide.pct_built_std)} built.
+        {n.name} has built <strong>{fmtPct(pct)}</strong> of the <Term id="floor_area">floor area</Term> its zoning
+        allows, leaving <strong>{fmtSqft(room)}</strong> unbuilt.
+        {rank && (
+          <>
+            {' '}
+            That ranks <strong>{ordinal(rank.rank)} of {fmtInt(rank.of)}</strong> neighborhoods for the share left to
+            build (1st has the most left).
+          </>
+        )}{' '}
+        Citywide the figure is {fmtPct(meta.citywide.pct_built_std)} built.
       </p>
       <div
         className="meter"
@@ -41,6 +54,7 @@ export function RoomSummary({ n, meta }: { n: Neighborhood; meta: Meta }) {
         <span>Built {fmtPct(pct)}</span>
         <span>Left to build {fmtPct(1 - pct)}</span>
       </div>
+      <FloorAreaExplainer />
       <div className="stat-row">
         {size && (
           <div className="stat">
@@ -66,8 +80,9 @@ export function RoomSummary({ n, meta }: { n: Neighborhood; meta: Meta }) {
         {size && `Homes assume ${fmtInt(size.low)}–${fmtInt(size.high)} sq ft each, like recent buildings. `}
         Estimates, not a zoning determination.{' '}
         <a href="#capacity" onClick={(e) => jumpTo(e, 'capacity')}>
-          How we figure this ↓
-        </a>
+          More about this number ↓
+        </a>{' '}
+        · <a href="#method">How we figure this</a>
       </p>
     </section>
   )

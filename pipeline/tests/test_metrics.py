@@ -15,7 +15,7 @@ from nychousing.stage import assign_lot_nta, connect, stage_housingdb, stage_nta
 LOT_COLS = (
     "bbl", "nta2020", "zonedist1", "residfar", "affresfar", "lotarea", "bldgarea", "numbldgs",
     "numfloors", "areasource", "landuse", "bldgclass", "ownername", "ownertype", "plutomapid",
-    "lottype", "landmark", "histdist", "ltdheight", "splitzone", "edesignum",
+    "lottype", "landmark", "histdist", "ltdheight", "splitzone", "edesignum", "transitzone",
 )
 
 
@@ -24,7 +24,7 @@ def lot(bbl, nta, **kw):
         bbl=bbl, nta2020=nta, zonedist1="R6", residfar=2.0, affresfar=None, lotarea=2500.0,
         bldgarea=0.0, numbldgs=0.0, numfloors=0.0, areasource="2", landuse="04", bldgclass="S9",
         ownername="PRIVATE OWNER", ownertype=None, plutomapid="1", lottype="5", landmark=None,
-        histdist=None, ltdheight=None, splitzone="N", edesignum=None,
+        histdist=None, ltdheight=None, splitzone="N", edesignum=None, transitzone=None,
     )
     d.update(kw)
     return tuple(d[c] for c in LOT_COLS)
@@ -128,6 +128,42 @@ LOTS += [
     # 50% built: allowed 2000, built 1000 -> counted 1000
     lot("3000050002", "X5", lotarea=1000.0, bldgarea=1000.0, numbldgs=1.0),
 ]
+# --- NTA X6: room near transit (§3) ---
+LOTS += [
+    # Inner Transit Zone: allowed 2.0*2500 = 5000, built 1000 -> room 4000, in the transit zone
+    lot("3000060001", "X6", bldgarea=1000.0, numbldgs=1.0, transitzone="Inner Transit Zone"),
+    # beyond the transit zone: allowed 2.0*5000 = 10000, built 4000 -> room 6000
+    lot("3000060002", "X6", lotarea=5000.0, bldgarea=4000.0, numbldgs=1.0,
+        transitzone="Beyond the Greater Transit Zone"),
+    # special parking area: not part of the Greater Transit Zone -> room 3000, not counted as transit
+    lot("3000060003", "X6", bldgarea=2000.0, numbldgs=1.0, transitzone="Special 25-241 Parking Provisions"),
+    # Outer Transit Zone but over its limit (8000 > 5000) -> room 0
+    lot("3000060004", "X6", bldgarea=8000.0, numbldgs=1.0, transitzone="Outer Transit Zone"),
+]
+# --- NTA X7: city-owned underused lots, and lots that would need a rezoning (§4) ---
+LOTS += [
+    # city-owned vacant lot, 4356 sf = 0.1 acre, unused 2.0*4356 = 8712
+    lot("3000070001", "X7", bldgclass="V0", landuse="11", lotarea=4356.0, ownertype="C"),
+    # privately owned parking lot, unused 5000 -> underused, not city-owned
+    lot("3000070002", "X7", bldgclass="G7", landuse="10", lotarea=2500.0),
+    # M district (no housing allowed), vacant 4356 sf = 0.1 acre -> would need a rezoning
+    lot("3000070003", "X7", bldgclass="V1", landuse="11", lotarea=4356.0, zonedist1="M1-1", residfar=0.0),
+    # M district parking lot, 8712 sf = 0.2 acre -> would need a rezoning
+    lot("3000070004", "X7", bldgclass="G7", landuse="10", lotarea=8712.0, zonedist1="M1-1", residfar=0.0),
+    # M district garage, 2178 sf = 0.05 acre -> would need a rezoning
+    lot("3000070005", "X7", bldgclass="G1", landuse="10", lotarea=2178.0, zonedist1="M3-1", residfar=0.0,
+        bldgarea=2000.0, numbldgs=1.0),
+    # M district warehouse: not counted (no allowed floor area to measure "low-rise" against)
+    lot("3000070006", "X7", bldgclass="E1", landuse="06", lotarea=10000.0, zonedist1="M1-1", residfar=0.0,
+        bldgarea=5000.0, numbldgs=1.0, numfloors=1.0),
+    # M district vacant lot under 2,000 sf -> too small
+    lot("3000070007", "X7", bldgclass="V1", landuse="11", lotarea=1500.0, zonedist1="M1-1", residfar=0.0),
+    # housing allowed on part of the lot (AffResFAR > 0) -> not "would need a rezoning"
+    lot("3000070008", "X7", bldgclass="V1", landuse="11", lotarea=4000.0, zonedist1="M1-1", residfar=0.0,
+        affresfar=2.0),
+    # park land -> never
+    lot("3000070009", "X7", bldgclass="V1", landuse="11", lotarea=4000.0, zonedist1="PARK", residfar=0.0),
+]
 ACRIS = [  # document_id, doc_type, recorded, raw_bbl, bbl
     ("Z_OLD", "ZONE", "2010-01-01", "3000040001", "3000040001"),
     ("Z_OLD", "ZONE", "2010-01-01", "3000040003", "3000040003"),
@@ -144,19 +180,27 @@ LOT_WIDE = [
     ("3000030005", 1.0), ("3000030006", 1.0),
 ]
 
-HDB_COLS = ("job_number", "job_type", "status_code", "compltyear", "permityear", "classanet", "bbl", "nta2020")
+HDB_COLS = ("job_number", "job_type", "status_code", "compltyear", "permityear", "classanet", "bbl", "nta2020",
+            "datelstupd")
 HDB = [
-    ("100000001", "New Building", 5, 2020, 2018, 100.0, "3000010001", "X1"),
-    ("100000002", "Alteration", 5, 2020, 2019, 5.0, "3000010002", "X1"),
-    ("100000003", "Demolition", 5, 2020, 2020, -10.0, "3000010002", "X1"),
-    ("100000004", "New Building", 5, 2021, None, 50.0, "3000010008", "X1"),
-    ("100000005", "New Building", 9, None, None, 200.0, "3000010008", "X1"),  # withdrawn
-    ("100000006", "New Building", 1, None, None, 30.0, "3000010004", "X1"),
-    ("100000007", "New Building", 2, None, None, 20.0, "3000010005", "X1"),
-    ("100000008", "New Building", 3, None, 2022, 40.0, "3000010006", "X1"),
-    ("100000009", "New Building", 4, None, 2021, 60.0, "3000010007", "X1"),
-    ("100000010", "Demolition", 3, None, 2022, -5.0, "3000010006", "X1"),
-    ("B00000011", "New Building", 3, None, 2025, 10.0, "3000020009", "X2"),
+    ("100000001", "New Building", 5, 2020, 2018, 100.0, "3000010001", "X1", "2026-05-01"),
+    ("100000002", "Alteration", 5, 2020, 2019, 5.0, "3000010002", "X1", "2026-05-01"),
+    ("100000003", "Demolition", 5, 2020, 2020, -10.0, "3000010002", "X1", "2026-05-01"),
+    ("100000004", "New Building", 5, 2021, None, 50.0, "3000010008", "X1", "2026-05-01"),
+    ("100000005", "New Building", 9, None, None, 200.0, "3000010008", "X1", "2026-05-01"),  # withdrawn
+    ("100000006", "New Building", 1, None, None, 30.0, "3000010004", "X1", "2026-05-01"),
+    ("100000007", "New Building", 2, None, None, 20.0, "3000010005", "X1", "2026-05-01"),
+    ("100000008", "New Building", 3, None, 2022, 40.0, "3000010006", "X1", "2026-05-01"),
+    ("100000009", "New Building", 4, None, 2021, 60.0, "3000010007", "X1", "2026-05-01"),
+    ("100000010", "Demolition", 3, None, 2022, -5.0, "3000010006", "X1", "2026-05-01"),
+    ("B00000011", "New Building", 3, None, 2025, 10.0, "3000020009", "X2", "2026-05-01"),
+    # --- NTA X6: stalled jobs (§2, D29). Cutoff 2026-06-30, so the line is 2023-06-30 ---
+    ("100000020", "New Building", 3, None, 2019, 80.0, None, "X6", "2023-06-29"),  # day before -> stalled
+    ("100000021", "New Building", 3, None, 2024, 25.0, None, "X6", "2023-06-30"),  # on the line -> active
+    ("100000022", "New Building", 1, None, None, 12.0, None, "X6", "2020-01-01"),  # stalled
+    ("100000023", "New Building", 4, None, 2017, 40.0, None, "X6", "2018-01-01"),  # partly finished: never stalled
+    ("100000024", "New Building", 1, None, None, 7.0, None, "X6", None),           # no date -> active
+    ("100000025", "New Building", 5, 2015, 2013, 9.0, None, "X6", "2015-02-01"),   # built: never stalled
 ]
 
 
@@ -200,7 +244,8 @@ def con():
            affresfar DOUBLE, lotarea DOUBLE, bldgarea DOUBLE, numbldgs DOUBLE, numfloors DOUBLE,
            areasource VARCHAR, landuse VARCHAR, bldgclass VARCHAR, ownername VARCHAR,
            ownertype VARCHAR, plutomapid VARCHAR, lottype VARCHAR, landmark VARCHAR,
-           histdist VARCHAR, ltdheight VARCHAR, splitzone VARCHAR, edesignum VARCHAR)"""
+           histdist VARCHAR, ltdheight VARCHAR, splitzone VARCHAR, edesignum VARCHAR,
+           transitzone VARCHAR)"""
     )
     c.executemany(f"INSERT INTO lots VALUES ({', '.join('?' * len(LOT_COLS))})", LOTS)
     c.execute("CREATE TABLE acris_zl (document_id VARCHAR, doc_type VARCHAR, recorded DATE, raw_bbl VARCHAR, bbl VARCHAR)")
@@ -209,7 +254,8 @@ def con():
     c.executemany("INSERT INTO lot_wide VALUES (?, ?)", LOT_WIDE)
     c.execute(
         """CREATE TABLE hdb (job_number VARCHAR, job_type VARCHAR, status_code INTEGER,
-           compltyear INTEGER, permityear INTEGER, classanet DOUBLE, bbl VARCHAR, nta2020 VARCHAR)"""
+           compltyear INTEGER, permityear INTEGER, classanet DOUBLE, bbl VARCHAR, nta2020 VARCHAR,
+           datelstupd DATE)"""
     )
     c.executemany(f"INSERT INTO hdb VALUES ({', '.join('?' * len(HDB_COLS))})", HDB)
     c.execute("CREATE TABLE nta (nta2020 VARCHAR, ntaname VARCHAR)")
@@ -306,6 +352,51 @@ def test_pipeline_by_stage(con):
         "SELECT status_code, net FROM nta_pipeline WHERE nta2020 = 'X1'"
     ).fetchall())
     assert rows == {1: 30, 2: 20, 3: 35, 4: 60}  # status 3: 40 - 5 demolition
+
+
+def test_stalled_jobs_are_split_from_the_pipeline(con):
+    """D29: status 1-3 with no Buildings Department action in the 3 years before the cutoff."""
+    stalled = dict(con.execute("SELECT job_number, stalled FROM hdb WHERE nta2020 = 'X6'").fetchall())
+    assert stalled == {"100000020": True, "100000021": False, "100000022": True, "100000023": False,
+                       "100000024": False, "100000025": False}
+    rows = {r[0]: r[1:] for r in con.execute(
+        "SELECT status_code, net, jobs, stalled_net, stalled_jobs FROM nta_pipeline WHERE nta2020 = 'X6'"
+    ).fetchall()}
+    assert rows == {1: (7, 1, 12, 1), 3: (25, 1, 80, 1), 4: (40, 1, 0, 0)}
+
+
+def test_room_near_transit(con):
+    """§3: unbuilt floor area on lots in the Greater Transit Zone."""
+    room, transit = q1(con, "SELECT room_area, room_transit FROM nta_capacity WHERE nta2020 = 'X6'")
+    assert room == 4000 + 6000 + 3000 + 0 == 13000
+    assert transit == 4000  # the special parking area and the lot beyond the zone don't count
+    assert q1(con, "SELECT room_transit FROM nta_capacity WHERE nta2020 = 'X1'")[0] == 0
+
+
+def test_city_owned_underused_lots(con):
+    s = {r[0]: r[1:] for r in con.execute(
+        "SELECT category, lots, city_lots, city_acres, city_unused_area FROM nta_underused WHERE nta2020 = 'X7'"
+    ).fetchall()}
+    assert s["vacant"] == (1, 1, pytest.approx(0.1), 8712)
+    assert s["surface_parking"] == (1, 0, 0, 0)
+
+
+def test_lots_that_would_need_a_rezoning(con):
+    """§4: vacant and parking lots where zoning allows no housing; never in the underused totals."""
+    cats = dict(con.execute("SELECT bbl, rezone_category FROM lot_metrics WHERE nta2020 = 'X7'").fetchall())
+    assert cats == {
+        "3000070001": None, "3000070002": None,  # housing allowed: these are underused lots instead
+        "3000070003": "vacant", "3000070004": "surface_parking", "3000070005": "parking_garage",
+        "3000070006": None,  # warehouse
+        "3000070007": None,  # under 2,000 sq ft
+        "3000070008": None,  # housing allowed on part of the lot
+        "3000070009": None,  # park
+    }
+    s = {r[0]: r[1:] for r in con.execute("SELECT category, lots, acres FROM nta_rezone WHERE nta2020 = 'X7'").fetchall()}
+    assert s == {"vacant": (1, pytest.approx(0.1)), "surface_parking": (1, pytest.approx(0.2)),
+                 "parking_garage": (1, pytest.approx(0.05))}
+    both = q1(con, "SELECT count(*) FROM lot_metrics WHERE rezone_category IS NOT NULL AND underused_category IS NOT NULL")[0]
+    assert both == 0
 
 
 def test_permits_by_year(con):

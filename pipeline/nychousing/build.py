@@ -89,17 +89,19 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
     for sc in (1, 2, 3, 4):
         key, label = metrics.STAGES[sc]
         r = stage_rows.get(sc, {})
-        stages.append({"stage": key, "label": label, "units": r.get("net") or 0, "jobs": r.get("jobs") or 0})
+        stages.append({"stage": key, "label": label, "units": r.get("net") or 0, "jobs": r.get("jobs") or 0,
+                       "stalled_units": r.get("stalled_net") or 0, "stalled_jobs": r.get("stalled_jobs") or 0})
 
     projects = rows(
         con,
         """SELECT job_number AS job, job_type AS type, status_code, address, bbl,
                   classanet AS units, hpdaffrdbl AS affordable_units,
                   datefiled AS filed, datepermit AS permitted, floorsprop AS floors,
+                  stalled, datelstupd AS last_action,
                   round(latitude, 6) AS lat, round(longitude, 6) AS lon
            FROM hdb
            WHERE nta2020 = ? AND status_code BETWEEN 1 AND 4 AND classanet <> 0
-           ORDER BY abs(classanet) DESC, job_number""",
+           ORDER BY stalled, abs(classanet) DESC, job_number""",
         [code],
     )
     for p in projects:
@@ -126,6 +128,14 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
     underused_summary = [
         {"category": k, "label": label, **{f: (summary.get(k) or {}).get(f) or 0 for f in ("lots", "acres", "unused_area")}}
         for k, label in metrics.UNDERUSED_CATEGORIES.items()
+    ]
+    # §4 city-owned lots among the underused lots (all categories together)
+    city_owned = {f: sum((r.get(f"city_{f}") or 0) for r in summary.values()) for f in ("lots", "acres", "unused_area")}
+    # §4 "would need a rezoning": vacant and parking lots where zoning allows no housing (not in any total)
+    rezone = {r["category"]: r for r in rows(con, "SELECT * EXCLUDE (nta2020) FROM nta_rezone WHERE nta2020 = ?", [code])}
+    rezone_summary = [
+        {"category": k, "label": label, **{f: (rezone.get(k) or {}).get(f) or 0 for f in ("lots", "acres")}}
+        for k, label in metrics.REZONE_CATEGORIES.items()
     ]
     underused_lots = rows(
         con,
@@ -164,6 +174,9 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
             "stages": stages,
             "early_units": sum(s["units"] for s in stages[:2]),
             "late_units": sum(s["units"] for s in stages[2:]),
+            # D29: no Buildings Department action in 3+ years; not in the totals above
+            "stalled_units": sum(s["stalled_units"] for s in stages),
+            "stalled_jobs": sum(s["stalled_jobs"] for s in stages),
             "projects": projects,
         },
         "recent": {
@@ -179,6 +192,12 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
         "underused": {
             "summary": underused_summary,
             "lots": underused_lots,
+            "city_owned": city_owned,
+            "needs_rezoning": {
+                "summary": rezone_summary,
+                "lots": sum(r["lots"] for r in rezone_summary),
+                "acres": sum(r["acres"] for r in rezone_summary),
+            },
             "excluded_active_new_building": excluded_nb,
             "excluded_combined_site": excluded_site,
         },
@@ -200,7 +219,7 @@ def write_nearby(con) -> dict:
     kinds = {
         "pipeline": f"""
             SELECT job_number AS job, job_type AS type, status_code, address, bbl,
-                   classanet AS units, hpdaffrdbl AS affordable_units, datefiled AS filed,
+                   classanet AS units, hpdaffrdbl AS affordable_units, datefiled AS filed, stalled,
                    round(latitude, 6) AS lat, round(longitude, 6) AS lon, {xy}
             FROM hdb
             WHERE status_code BETWEEN 1 AND 4 AND classanet <> 0 AND latitude IS NOT NULL""",
@@ -309,10 +328,14 @@ def main(argv: list[str]) -> None:
         con,
         """SELECT
              (SELECT sum(classanet) FROM hdb WHERE status_code = 5 AND compltyear >= 2010) AS built_net,
-             (SELECT sum(classanet) FROM hdb WHERE status_code BETWEEN 1 AND 4) AS pipeline_net,
+             (SELECT sum(classanet) FROM hdb WHERE status_code BETWEEN 1 AND 4 AND NOT stalled) AS pipeline_net,
+             (SELECT sum(classanet) FROM hdb WHERE stalled) AS pipeline_stalled,
+             (SELECT count(*) FROM hdb WHERE stalled) AS pipeline_stalled_jobs,
              (SELECT sum(units) FROM recent) AS recent_net,
              (SELECT count(*) FROM recent) AS recent_jobs,
              (SELECT sum(counted_built) / sum(allowed_std_area) FROM lot_metrics WHERE capacity_eligible) AS pct_built_std,
+             (SELECT sum(allowed_std_area - counted_built) FROM lot_metrics WHERE capacity_eligible) AS room_area,
+             (SELECT sum(allowed_std_area - counted_built) FROM lot_metrics WHERE capacity_eligible AND in_transit_zone) AS room_transit,
              (SELECT count(*) FROM lot_metrics WHERE underused_category IS NOT NULL) AS underused_lots""",
     )
     for k in ("lot_nta_assignment",):
@@ -336,7 +359,7 @@ def main(argv: list[str]) -> None:
                   coalesce(p.early, 0) AS pipeline_early,
                   1000 * coalesce(p.late, 0) / nullif(k.homes_2020, 0) AS pipeline_late_per_1000,
                   coalesce(r.recent, 0) AS recent_net,
-                  c.pct_built_std, c.extra_aff_pct,
+                  c.pct_built_std, c.extra_aff_pct, c.room_area, c.room_transit,
                   coalesce(u.lots, 0) AS underused_lots, coalesce(u.acres, 0) AS underused_acres
            FROM nta n
            LEFT JOIN (SELECT nta2020, sum(net) AS built FROM nta_built GROUP BY 1) b USING (nta2020)
@@ -380,6 +403,7 @@ def main(argv: list[str]) -> None:
             for name, e in stage_info["files"].items()
         },
         "years": [years[0], years[-1]],
+        "stalled_years": metrics.STALLED_YEARS,
         "citywide": citywide,
         "underused_categories": metrics.UNDERUSED_CATEGORIES,
         # lot polygons on R2 (D11); null until R2_PUBLIC_URL is set, and the map falls back to dots

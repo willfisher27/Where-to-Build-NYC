@@ -1,7 +1,6 @@
 """Sanity checks on the real build output against DCP's published NTA summary (kyz5-72x5).
 
-Skipped unless the download + build steps have run. Pipeline totals are not
-checked yet: they don't match the summary (see docs/data-sources.md).
+Skipped unless the download + build steps have run.
 """
 
 from __future__ import annotations
@@ -59,6 +58,33 @@ def test_slice_nta_completions_match_dcp_summary(con):
         ).fetchone()[0]
         theirs = con.execute(f"SELECT comp{y} FROM summary WHERE nta2010 = ?", [SLICE_NTA]).fetchone()[0]
         assert ours == pytest.approx(theirs, abs=max(5, 0.03 * abs(theirs))), f"{y}: {ours} vs {theirs}"
+
+
+def test_citywide_pipeline_matches_dcp_summary(con):
+    """D29: DCP's summary sets aside jobs with no Buildings Department action in 3 years (`inactive`).
+    With the same rule (hdb.stalled) our totals match: on 26Q2.1 filed 57,742 vs 57,743, approved
+    13,682 vs 13,681, permitted 90,181 vs 90,290, set aside 42,823 vs 42,700."""
+    ours = con.execute(
+        """SELECT sum(classanet) FILTER (WHERE status_code = 1 AND NOT stalled),
+                  sum(classanet) FILTER (WHERE status_code = 2 AND NOT stalled),
+                  sum(classanet) FILTER (WHERE status_code = 3 AND NOT stalled),
+                  sum(classanet) FILTER (WHERE stalled)
+           FROM hdb"""
+    ).fetchone()
+    theirs = con.execute("SELECT sum(filed), sum(approved), sum(permitted), sum(inactive) FROM summary").fetchone()
+    for name, a, b in zip(("filed", "approved", "permitted", "inactive"), ours, theirs):
+        assert a == pytest.approx(b, rel=0.005), f"{name}: ours {a} vs DCP {b}"
+
+
+def test_stalled_jobs_stay_out_of_web_totals():
+    path = WEB_DATA / "nta" / f"{SLICE_NTA}.json"
+    if not path.exists():
+        pytest.skip("run `make build` first")
+    p = json.loads(path.read_text())["pipeline"]
+    active = sum(x["units"] for x in p["projects"] if not x["stalled"])
+    stalled = sum(x["units"] for x in p["projects"] if x["stalled"])
+    assert active == pytest.approx(p["early_units"] + p["late_units"])
+    assert stalled == pytest.approx(p["stalled_units"])
 
 
 def test_web_output_shape():

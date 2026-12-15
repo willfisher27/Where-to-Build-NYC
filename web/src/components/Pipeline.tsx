@@ -4,6 +4,7 @@ import { fmtDate, fmtInt, fmtSigned } from '../format'
 import { STAGE_COLOR, css } from '../theme'
 import type { Meta, Neighborhood, RecentStageKey, StageKey } from '../types'
 import { DataTable, GapsNote, Source } from './Common'
+import { Term } from './Term'
 
 const STAGE_HELP: Record<StageKey, string> = {
   filed: 'Application submitted to the Buildings Department; review not started.',
@@ -14,8 +15,15 @@ const STAGE_HELP: Record<StageKey, string> = {
 
 export function Pipeline({ n, meta }: { n: Neighborhood; meta: Meta }) {
   const [showAll, setShowAll] = useState(false)
-  const { stages, early_units, late_units, projects } = n.pipeline
+  const [showAllStalled, setShowAllStalled] = useState(false)
+  const { stages, early_units, late_units } = n.pipeline
+  // D29: stalled jobs (no Buildings Department action in 3+ years) are listed apart and not totaled
+  const projects = n.pipeline.projects.filter((p) => !p.stalled)
+  const stalled = n.pipeline.projects.filter((p) => p.stalled)
+  const stalledUnits = n.pipeline.stalled_units ?? 0
+  const years = meta.stalled_years ?? 3
   const shown = showAll ? projects : projects.slice(0, 12)
+  const shownStalled = showAllStalled ? stalled : stalled.slice(0, 8)
   const stageLabel = Object.fromEntries(stages.map((s) => [s.stage, s.label])) as Record<StageKey, string>
 
   return (
@@ -27,6 +35,14 @@ export function Pipeline({ n, meta }: { n: Neighborhood; meta: Meta }) {
       </p>
       <p className="explain">
         Projects early in review are much less certain to be built than permitted ones, so we show them separately.
+        {stalled.length > 0 && (
+          <>
+            {' '}
+            Not counted in either number: {fmtInt(stalled.length)} <Term id="stalled">stalled</Term>{' '}
+            {stalled.length === 1 ? 'project' : 'projects'} ({fmtSigned(stalledUnits)} homes) that the Buildings
+            Department hasn't acted on in {years} years or more.
+          </>
+        )}
       </p>
 
       <div className="stat-row">
@@ -40,6 +56,13 @@ export function Pipeline({ n, meta }: { n: Neighborhood; meta: Meta }) {
           <span className="stat-value">{fmtSigned(early_units)}</span>
           <span className="stat-sub">homes, net · less certain</span>
         </div>
+        {stalled.length > 0 && (
+          <div className="stat stat-muted">
+            <span className="stat-label">Stalled</span>
+            <span className="stat-value">{fmtSigned(stalledUnits)}</span>
+            <span className="stat-sub">homes, net · no action in {years}+ years · not counted</span>
+          </div>
+        )}
       </div>
 
       <div className="chart" role="img" aria-label={`Bar chart of net homes in the pipeline by stage in ${n.name}. Table below.`}>
@@ -87,8 +110,8 @@ export function Pipeline({ n, meta }: { n: Neighborhood; meta: Meta }) {
       </dl>
       <DataTable
         caption={`Homes in the pipeline by stage, ${n.name}`}
-        columns={['Stage', 'Net homes', 'Projects']}
-        rows={stages.map((s) => [s.label, fmtSigned(s.units), fmtInt(s.jobs)])}
+        columns={['Stage', 'Net homes', 'Projects', 'Stalled homes (not counted)', 'Stalled projects']}
+        rows={stages.map((s) => [s.label, fmtSigned(s.units), fmtInt(s.jobs), fmtSigned(s.stalled_units ?? 0), fmtInt(s.stalled_jobs ?? 0)])}
       />
 
       <h3>Largest projects</h3>
@@ -128,13 +151,60 @@ export function Pipeline({ n, meta }: { n: Neighborhood; meta: Meta }) {
         </div>
       )}
 
+      {stalled.length > 0 && (
+        <details className="table-view">
+          <summary>
+            Show the {fmtInt(stalled.length)} stalled {stalled.length === 1 ? 'project' : 'projects'}
+          </summary>
+          <p className="explain">
+            These filed plans or got a permit, but the Buildings Department has recorded no action on them since before{' '}
+            {fmtDate(stalledSince(meta.releases.housingdb.covers_through, years))}. Some will restart; many won't.
+          </p>
+          <div className="table-scroll">
+            <table className="projects">
+              <thead>
+                <tr>
+                  <th scope="col">Address</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Stage reached</th>
+                  <th scope="col" className="num">Net homes</th>
+                  <th scope="col">Filed</th>
+                  <th scope="col">Last action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shownStalled.map((p) => (
+                  <tr key={p.job}>
+                    <th scope="row">{p.address || '—'}</th>
+                    <td>{p.type}</td>
+                    <td>{stageLabel[p.stage]}</td>
+                    <td className="num">{fmtSigned(p.units)}</td>
+                    <td>{fmtDate(p.filed)}</td>
+                    <td>{fmtDate(p.last_action)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {stalled.length > 8 && (
+              <button className="link-button" onClick={() => setShowAllStalled(!showAllStalled)}>
+                {showAllStalled ? 'Show fewer' : `Show all ${fmtInt(stalled.length)} stalled projects`}
+              </button>
+            )}
+          </div>
+        </details>
+      )}
+
       <RecentFilings n={n} meta={meta} />
 
       <GapsNote>
         <li>
           Projects that don't need public review are invisible until they file with the Buildings Department.
         </li>
-        <li>A permit doesn't mean construction has started, and some permitted projects stall for years.</li>
+        <li>
+          A permit doesn't mean construction has started, and some permitted projects stall. Projects with no Buildings
+          Department action in {years} years are shown as stalled and left out of the totals. Some of those will
+          restart, and some projects counted here will stall later.
+        </li>
         <li>
           <strong>Recent filings are unverified.</strong> They're what applicants told the Buildings Department, newer
           than City Planning's last review, and they count all apartments, which can include some hotel-style or
@@ -143,13 +213,20 @@ export function Pipeline({ n, meta }: { n: Neighborhood; meta: Meta }) {
         <li>Unit counts are what the applicant reported; final buildings often differ.</li>
       </GapsNote>
       <Source>
-        Sources: NYC Department of City Planning, Housing Database {meta.releases.housingdb.version} (net Class A units
-        for jobs filed, under review, permitted or partly complete; withdrawn jobs excluded). Recent filings: NYC
+        Sources: NYC Department of City Planning, Housing Database {meta.releases.housingdb.version} (net <Term id="class_a">Class A units</Term>{' '}
+        for jobs filed, under review, permitted or partly complete; withdrawn jobs excluded; jobs with no action in{' '}
+        {years} years set aside as stalled, the same rule City Planning uses in its neighborhood summaries). Recent
+        filings: NYC
         Department of Buildings, DOB NOW job filings after {fmtDate(meta.releases.dobnow.filed_after)}, downloaded{' '}
         {fmtDate(meta.sources.dobnow?.pulled_at)}.
       </Source>
     </section>
   )
+}
+
+/** D29: the date before which a job's last action makes it stalled (cutoff minus N years) */
+function stalledSince(coversThrough: string, years: number): string {
+  return `${Number(coversThrough.slice(0, 4)) - years}${coversThrough.slice(4)}`
 }
 
 const DOB_TYPE_LABEL: Record<string, string> = {
