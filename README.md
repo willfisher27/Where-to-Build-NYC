@@ -134,8 +134,8 @@ NYC Open Data ──► Python + DuckDB pipeline ──► JSON per neighborhood
 You need **Python 3.12+** and **Node 22+**.
 
 ```sh
-git clone https://github.com/willfisher27/NYC-Neighborhood-Building.git
-cd NYC-Neighborhood-Building
+git clone https://github.com/willfisher27/Where-to-Build-NYC.git
+cd Where-to-Build-NYC
 cp .env.example .env   # then fill in what you need (see below)
 
 make install   # Python virtual env + pipeline packages + website packages
