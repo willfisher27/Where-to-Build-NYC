@@ -240,15 +240,15 @@ def write_nearby(con) -> dict:
                 pt["stage"] = metrics.STAGES[pt.pop("status_code")][0]
             key = f"{int(pt['x'] // NEAR_CELL_FT)}_{int(pt['y'] // NEAR_CELL_FT)}"
             cells.setdefault(key, {k: [] for k in kinds})[kind].append(pt)
-    # §5 room to grow within the radius: built and allowed floor area of capacity-eligible lots,
+    # §5 room to grow within the radius: built (counted up to the limit, D26) and allowed floor area of capacity-eligible lots,
     # summed per 100-ft grid square (by lot center) as [gx, gy, built, allowed, lots, room], where room
     # is unbuilt allowed floor area with over-built lots counted as 0 (D25); the browser
     # keeps squares whose center is within the radius. Same formula as a neighborhood (§3).
     cap = con.execute(
         f"""
         SELECT CAST(floor(x_2263 / {NEAR_CAP_FT}) AS INTEGER) AS gx, CAST(floor(y_2263 / {NEAR_CAP_FT}) AS INTEGER) AS gy,
-               CAST(round(sum(built_area)) AS BIGINT), CAST(round(sum(allowed_std_area)) AS BIGINT), count(*),
-               CAST(round(sum(greatest(allowed_std_area - built_area, 0))) AS BIGINT)
+               CAST(round(sum(counted_built)) AS BIGINT), CAST(round(sum(allowed_std_area)) AS BIGINT), count(*),
+               CAST(round(sum(allowed_std_area - counted_built)) AS BIGINT)
         FROM lot_metrics WHERE capacity_eligible AND x_2263 IS NOT NULL
         GROUP BY 1, 2
         """
@@ -304,7 +304,7 @@ def main(argv: list[str]) -> None:
              (SELECT sum(classanet) FROM hdb WHERE status_code BETWEEN 1 AND 4) AS pipeline_net,
              (SELECT sum(units) FROM recent) AS recent_net,
              (SELECT count(*) FROM recent) AS recent_jobs,
-             (SELECT sum(built_area) / sum(allowed_std_area) FROM lot_metrics WHERE capacity_eligible) AS pct_built_std,
+             (SELECT sum(counted_built) / sum(allowed_std_area) FROM lot_metrics WHERE capacity_eligible) AS pct_built_std,
              (SELECT count(*) FROM lot_metrics WHERE underused_category IS NOT NULL) AS underused_lots""",
     )
     for k in ("lot_nta_assignment",):

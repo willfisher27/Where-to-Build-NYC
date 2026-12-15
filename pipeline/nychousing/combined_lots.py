@@ -119,6 +119,7 @@ def combined_sites(con: duckdb.DuckDBPyConnection) -> dict:
                    count(*) AS site_lots,
                    sum(m.built_area) FILTER (WHERE m.capacity_eligible) AS site_built,
                    sum(m.allowed_std_area) FILTER (WHERE m.capacity_eligible) AS site_allowed,
+                   sum(m.allowed_aff_area) FILTER (WHERE m.capacity_eligible) AS site_allowed_aff,
                    list(s.bbl ORDER BY s.bbl) AS members
             FROM lot_site s JOIN lot_metrics m USING (bbl)
             GROUP BY s.root HAVING count(*) >= 2
@@ -129,15 +130,23 @@ def combined_sites(con: duckdb.DuckDBPyConnection) -> dict:
         )
         SELECT s.bbl, site.site_id, site.site_lots, site.site_built, site.site_allowed,
                site.site_built / nullif(site.site_allowed, 0) AS site_pct,
+               site.site_built / nullif(site.site_allowed_aff, 0) AS site_pct_aff,
                sd.recorded, sd.doc_types, site.members
         FROM lot_site s JOIN site USING (root) LEFT JOIN site_docs sd USING (root)
         """
     )
-    # §4: drop underused candidates whose combined site already used most of its room
+    # §4: drop underused candidates whose combined site already used most of its room.
+    # §3 (D26): built floor area counted up to the limit. Lot by lot, except in a combined site, where
+    # the cap applies to the whole site: a site at or over its limit counts every lot as full, and a
+    # site under it counts its lots as built (floor area moved between them nets out).
     con.execute(
         f"""
         CREATE OR REPLACE TABLE lot_metrics AS
         SELECT m.* EXCLUDE (underused_category),
+               CASE WHEN c.site_pct IS NULL THEN least(m.built_area, m.allowed_std_area)
+                    WHEN c.site_pct >= 1 THEN m.allowed_std_area ELSE m.built_area END AS counted_built,
+               CASE WHEN c.site_pct_aff IS NULL THEN least(m.built_area, m.allowed_aff_area)
+                    WHEN c.site_pct_aff >= 1 THEN m.allowed_aff_area ELSE m.built_area END AS counted_built_aff,
                (m.underused_category IS NOT NULL AND c.site_pct >= {SITE_USED_THRESHOLD}) AS in_used_site,
                CASE WHEN c.site_pct >= {SITE_USED_THRESHOLD} THEN NULL ELSE m.underused_category END AS underused_category
         FROM lot_metrics m LEFT JOIN combined_sites c USING (bbl)

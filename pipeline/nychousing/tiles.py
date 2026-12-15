@@ -46,7 +46,7 @@ LOT_BUCKET = 20  # tax blocks per lot-detail file (~1,900 files, ~25 KB gzipped 
 
 # Bump when tile fields, lot-detail fields or capacity formulas change, so new names are used
 # (old ones are cached as immutable).
-LOTS_SCHEMA = 6  # 6: 'c' not-counted category on lots + 'blocks' layer for low zooms
+LOTS_SCHEMA = 7  # 7: blocks count built floor area up to each lot's limit (D26). 6: 'c' not-counted category on lots + 'blocks' layer for low zooms
 
 LOT_COLUMNS = [
     "address", "nta2020", "landuse", "bldgclass", "ownertype",
@@ -128,7 +128,7 @@ def build_tiles() -> Path:
             CASE WHEN m.housing_allowed THEN 1 ELSE 0 END AS h,
             CASE WHEN m.capacity_eligible THEN CAST(round(100 * m.pct_built_std) AS INTEGER) END AS p,
             {NOT_COUNTED_SQL} AS c,
-            m.capacity_eligible AS e, m.built_area AS ba, m.allowed_std_area AS aa, m.lotarea AS la,
+            m.capacity_eligible AS e, m.counted_built AS ba, m.allowed_std_area AS aa, m.lotarea AS la,
             m.zonedist1 AS z,
             m.nta2020 AS n,
             ST_Transform(p.geom, 'EPSG:2263', 'EPSG:4326') AS geom

@@ -96,6 +96,9 @@ Per the user, the site now also shows unbuilt floor area as a rough number of ho
 - **People (option d):** not shown. No persons-per-household figure, so no second assumption stacked on the first.
 Rules in methodology §3 "Homes estimate".
 
+**D26 — Neighborhood % built counts each lot up to its limit** (2026-12-15)
+Per the user: a lot built over its allowed floor area counts as 100%, so a neighborhood's % shows the true share left to build and over-built lots can't offset (or make negative) room elsewhere. Applies to neighborhoods, citywide, Compare, map blocks and the nearby radius; lot pages and the lot map keep each lot's own %. Lots in a combined zoning lot (D24) are capped as a whole site, since floor area moves between them: without that, about 22M sq ft of development rights already used next door would count as room. The neighborhood page still says how much floor area is over the limits. Methodology §3.
+
 ## Open — propose options, then ask
 
 **O1 — Overall architecture** → decided, see D14.

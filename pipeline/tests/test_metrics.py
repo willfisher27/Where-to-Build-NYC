@@ -121,6 +121,13 @@ LOTS += [
     lot("3000040004", "X4", bldgclass="V0", landuse="11", lotarea=2500.0, areasource="4"),
     lot("3000040005", "X4", lotarea=2500.0, bldgarea=1000.0, numbldgs=1.0),
 ]
+# --- NTA X5: built floor area counted up to the limit (D26) ---
+LOTS += [
+    # 150% built: allowed 2.0*1000 = 2000, built 3000 -> counted 2000
+    lot("3000050001", "X5", lotarea=1000.0, bldgarea=3000.0, numbldgs=1.0),
+    # 50% built: allowed 2000, built 1000 -> counted 1000
+    lot("3000050002", "X5", lotarea=1000.0, bldgarea=1000.0, numbldgs=1.0),
+]
 ACRIS = [  # document_id, doc_type, recorded, raw_bbl, bbl
     ("Z_OLD", "ZONE", "2010-01-01", "3000040001", "3000040001"),
     ("Z_OLD", "ZONE", "2010-01-01", "3000040003", "3000040003"),
@@ -411,9 +418,24 @@ def test_combined_zoning_lots(con):
 def test_room_area_counts_over_built_lots_as_zero(con):
     # D25: X1 lots are all under their limit: (5000-4125) + (30000-6000) + (4000-1000) + (2000-1500)
     assert q1(con, "SELECT room_area FROM nta_capacity WHERE nta2020 = 'X1'")[0] == 875 + 24000 + 3000 + 500
-    # X4: 3000040002 is 200% built (20000 of 10000) and adds 0, not -10000.
-    # vacant 2*2000 + 0 + vacant 2*3000 + vacant 2*2500 + (2*2500 - 1000)
-    assert q1(con, "SELECT room_area FROM nta_capacity WHERE nta2020 = 'X4'")[0] == 4000 + 0 + 6000 + 5000 + 4000
+    # X5: the 150% lot adds 0, not -1000; the 50% lot adds 1000
+    assert q1(con, "SELECT room_area FROM nta_capacity WHERE nta2020 = 'X5'")[0] == 0 + 1000
+
+
+def test_pct_built_counts_each_lot_up_to_its_limit(con):
+    # D26, X5: (min(3000, 2000) + 1000) / (2000 + 2000) = 75%, not (3000 + 1000) / 4000 = 100%
+    pct, built, counted = q1(con, "SELECT pct_built_std, built_area, counted_built_area FROM nta_capacity WHERE nta2020 = 'X5'")
+    assert pct == pytest.approx(0.75)
+    assert (built, counted) == (4000, 3000)
+
+
+def test_combined_site_is_capped_as_a_whole(con):
+    # D26, X4. Site A+B is 143% built ((0 + 20000) / (4000 + 10000)): both lots count as full, so
+    # vacant A's 4000 isn't room (B used it). Site D+E is 10% built: counted as built (0 and 1000).
+    # C stands alone (vacant, 0). allowed 4000 + 10000 + 6000 + 5000 + 5000 = 30000
+    pct, room = q1(con, "SELECT pct_built_std, room_area FROM nta_capacity WHERE nta2020 = 'X4'")
+    assert room == 0 + 0 + 6000 + 5000 + 4000
+    assert pct == pytest.approx((4000 + 10000 + 0 + 0 + 1000) / 30000)  # 50%; uncapped 70%
 
 
 def test_home_sizes_by_borough_with_citywide_fallback(monkeypatch):

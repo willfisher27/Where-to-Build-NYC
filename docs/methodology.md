@@ -60,10 +60,17 @@ pct_built_std    = built_area / allowed_std_area
 pct_built_aff    = built_area / allowed_aff_area
 ```
 
-Neighborhood value (floor-area-weighted, not an average of lot percentages):
+Neighborhood value (floor-area-weighted, not an average of lot percentages), counting each lot's built floor area only up to its limit (D26):
 ```
-pct_built_NTA = Σ built_area / Σ allowed_area   (over eligible lots in the NTA)
+counted_built = min(built_area, allowed_area)              (lot not in a combined site)
+              = allowed_area  if site_pct ≥ 1, else built_area   (lot in a combined site, D24)
+pct_built_NTA = Σ counted_built / Σ allowed_area   (over eligible lots in the NTA)
 ```
+- **Why capped (D26):** a building over its limit can't give its extra floor area to other lots, so without the cap it would hide room left elsewhere (and a neighborhood could read over 100%). With the cap, `1 − pct_built_NTA` is exactly the share of allowed floor area not yet built (`room_area / Σ allowed_area`).
+- **Combined sites:** zoning lots can move floor area between their tax lots (§3 "Combined zoning lots"), so the cap applies to the whole site: a site at or over its limit counts every lot as full (a vacant lot whose rights went next door isn't room), and a site under its limit counts its lots as built (transfers net out). `site_pct` uses the standard limit; `pct_built_aff` uses the same rule against the affordable limit.
+- The neighborhood page also gives how much floor area is over the limits (`Σ built_area − Σ counted_built`), so the older, bigger buildings are still visible.
+- Effect on 26v3 (2026-12-15): citywide 75% → 63.4%; 136,002 of 816,840 counted lots are over their limit. Only about 2% of the over-limit floor area is on lots at 100–110% (where DOF's gross area vs zoning floor area could tip a full lot over), so the cap adds little bias.
+- Lot pages and the lot map still show a lot's own, uncapped %.
 
 **Wide-street rule (D22).** In R6, R7-1, R7-2 and R8, PLUTO's `ResidFAR` is the height-factor maximum (sky exposure plane buildings, ZR 23-732). The same districts also allow Quality Housing buildings, whose maximum in ZR 23-22 (as amended 12/5/2024) depends on the street: a higher figure "for zoning lots, or portions thereof, located within 100 feet of a wide street," where a wide street is 75 ft or more (ZR 12-10). We use whichever option allows more:
 
@@ -104,7 +111,7 @@ std_FAR   = max(ResidFAR, wide_frac × wide + (1 − wide_frac) × narrow)
 - `BldgArea` is DOF's gross area, not zoning floor area as defined in ZR §12-10. Condos report net area. Commercial floor area counts toward "built."
 - `LotArea` includes beds of mapped-but-unbuilt "paper streets."
 
-- Over 100% on a single lot is not unusual: buildings from before current rules, affordable-housing bonuses (up to `AffResFAR`), and DOF gross area counting space that zoning floor area doesn't (checked against DOB filings: median +2%, a quarter of new buildings +15% or more) all push it up. So the lot page reads 95–110% as "built to about its zoning limit" (and still shows the figure); above 110% it gives these reasons. Neighborhood figures and the map keep the exact ratio, since the errors mostly cancel out across many lots.
+- Over 100% on a single lot is not unusual: buildings from before current rules, affordable-housing bonuses (up to `AffResFAR`), and DOF gross area counting space that zoning floor area doesn't (checked against DOB filings: median +2%, a quarter of new buildings +15% or more) all push it up. So the lot page reads 95–110% as "built to about its zoning limit" (and still shows the figure); above 110% it gives these reasons. Neighborhood, block and nearby figures count each lot up to its limit (D26).
 - **Combined zoning lots (D24).** Zoning applies to the zoning lot, which can be several tax lots, and floor area can move between lots. We stay lot by lot for every figure, but group lots into **combined sites** from ACRIS property records (`bnx9-e6tj` documents of type `ZONE` zoning lot description, `DEVR` development rights, `AIRRIGHT` air rights, joined to their lots in `8h5j-fqxa`):
   - A `ZONE` document links its lots only if it is the most recent `ZONE` document for every lot it lists (a later description of any of them replaces it). `DEVR` and `AIRRIGHT` documents always link their lots. Only documents listing 2+ PLUTO lots count; linked lots are grouped transitively.
   - ACRIS lots are matched to PLUTO by BBL; condo unit lots (1001–6999) map to the block's billing lot (7501+) when the block has exactly one; others are dropped (logged).
@@ -114,11 +121,11 @@ std_FAR   = max(ResidFAR, wide_frac × wide + (1 − wide_frac) × narrow)
 
 **Lot map ("Room to grow"):** from zoom 13, each lot polygon (MapPLUTO) is shaded by its own `pct_built_std`, binned: under 25%, 25–50%, 50–75%, 75–100%, at or over 100%. Darker means more of the allowed floor area is still unbuilt. The neighborhood map shows only the selected neighborhood's lots; the address map shows every lot.
 - **Lots with no %** get a solid color by reason (tile property `c`, checked in this order): parks, transportation and utilities (`ZoneDist1 = 'PARK'` or an excluded use: land use 07/09, `BldgClass` Z7/Z8/Z9/Y5, or not on the MapPLUTO base map); housing not allowed by zoning (`ResidFAR = 0`, mostly manufacturing districts); public housing (NYCHA); building size unknown (or no lot area, or a polygon with no PLUTO record). The colors are distinct from the blue ramp and from each other for protan, deutan and tritan color vision (OKLab ΔE ≥ 6.9); map popups also name the reason in words.
-- **Zooms 10–12: whole tax blocks.** Tiles at those zooms would have to drop small lots, which made the layer vanish and reappear as you zoomed. Instead, lots are dissolved into their tax block (BBL borough + block) and the block is shaded by `Σ built_area / Σ allowed_std_area` over its capacity-eligible lots, the same formula as a neighborhood. A block with no counted lot takes the reason covering most of its land. A block belongs to the neighborhood covering most of its area, so a few blocks on a boundary show on one side only. The map says "Showing whole blocks" until you zoom in.
+- **Zooms 10–12: whole tax blocks.** Tiles at those zooms would have to drop small lots, which made the layer vanish and reappear as you zoomed. Instead, lots are dissolved into their tax block (BBL borough + block) and the block is shaded by `Σ counted_built / Σ allowed_std_area` over its capacity-eligible lots, the same formula as a neighborhood. A block with no counted lot takes the reason covering most of its land. A block belongs to the neighborhood covering most of its area, so a few blocks on a boundary show on one side only. The map says "Showing whole blocks" until you zoom in.
 
 **Homes estimate (D25).** A rough range of homes the unbuilt floor area could hold, always shown with its assumption.
 ```
-room_area   = Σ max(allowed_std_area − built_area, 0)      (capacity-eligible lots; over-built lots add 0)
+room_area   = Σ (allowed_std_area − counted_built)         (capacity-eligible lots; over-built lots add 0, combined sites as a whole, D26)
 size_low    = 25th percentile of BldgArea / UnitsRes      (recent buildings, see below)
 size_high   = 75th percentile
 homes       = room_area / size_high  to  room_area / size_low
@@ -168,7 +175,7 @@ Community gardens are already out: PLUTO reclassifies GreenThumb gardens on vaca
    - Housing Database jobs with status 1–4 and net units ≠ 0 (same set as §2's project list).
    - Recent DOB NOW filings (§2 recent layer).
    - Underused lots (§4), using each lot's PLUTO point.
-   - **Room to grow nearby:** `Σ built_area / Σ allowed_std_area` over capacity-eligible lots within the radius (same formula as a neighborhood, §3), plus `room_area` for the homes estimate (§3, D25). To keep the files small, lots are summed onto a 100-ft grid (by lot point) and a grid square counts if its center is within the radius, so a lot near the edge can be off by up to ~70 ft. Checked against an exact per-lot query for ½ mile around 1 Java St: 1,439 lots, 67.3% exact vs 1,433 lots, 67% from the grid. Shown with the citywide figure for comparison; the address map has the same "Room to grow" layer as the neighborhood map.
+   - **Room to grow nearby:** `Σ counted_built / Σ allowed_std_area` over capacity-eligible lots within the radius (same formula as a neighborhood, §3), plus `room_area` for the homes estimate (§3, D25). To keep the files small, lots are summed onto a 100-ft grid (by lot point) and a grid square counts if its center is within the radius, so a lot near the edge can be off by up to ~70 ft. Checked against an exact per-lot query for ½ mile around 1 Java St: 1,439 lots, 67.3% exact vs 1,433 lots, 67% from the grid (before D26; with the cap the exact figure is 60.2%, and the sanity test checks the grid matches within 1 point). Shown with the citywide figure for comparison; the address map has the same "Room to grow" layer as the neighborhood map.
    Points without coordinates are left out. Totals are sums of net units of the listed projects.
 5. **On this lot:** if the lot itself is on the underused list or has a pipeline/recent job (same BBL), say so.
 6. Show the zoning disclaimer ("an estimate, not a zoning determination or legal advice") and a link to ZoLa.

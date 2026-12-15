@@ -267,7 +267,9 @@ function LotSummary({
   // D25: rough home count for the unbuilt floor area (not for lots at or over their limit)
   const size = sizeFor(meta.home_size, lot.bbl)
   const room = Math.max((lot.allowed_std_area ?? 0) - (lot.built_area ?? lot.bldgarea ?? 0), 0)
-  const showHomes = !!size && lot.capacity_eligible && pct != null && pct < NEAR_LIMIT[0] && room > 0
+  // a combined site at or over its limit has used this lot's room (D24/D26)
+  const siteFull = (onLot.site?.site_pct ?? 0) >= 1
+  const showHomes = !!size && lot.capacity_eligible && pct != null && pct < NEAR_LIMIT[0] && room > 0 && !siteFull
 
   if (part === 'head')
     return (

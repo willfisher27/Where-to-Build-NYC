@@ -101,6 +101,8 @@ export interface Capacity {
   built_area: number
   allowed_std_area: number
   allowed_aff_area: number
+  /** D26: built floor area counted up to each lot's (or combined site's) limit */
+  counted_built_area?: number
   /** D25: unbuilt allowed floor area, lots over their limit counted as 0 */
   room_area?: number
   pct_built_std: number | null

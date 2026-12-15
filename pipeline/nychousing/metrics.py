@@ -298,13 +298,15 @@ def nta_capacity(con: duckdb.DuckDBPyConnection) -> None:
             nta2020,
             count(*) FILTER (WHERE capacity_eligible) AS eligible_lots,
             sum(built_area) FILTER (WHERE capacity_eligible) AS built_area,
+            -- D26: built floor area counted up to each lot's (or combined site's) limit
+            sum(counted_built) FILTER (WHERE capacity_eligible) AS counted_built_area,
             sum(allowed_std_area) FILTER (WHERE capacity_eligible) AS allowed_std_area,
             sum(allowed_aff_area) FILTER (WHERE capacity_eligible) AS allowed_aff_area,
-            -- D25: unbuilt allowed floor area, lots over their limit count as 0 (not negative)
-            sum(greatest(allowed_std_area - built_area, 0)) FILTER (WHERE capacity_eligible) AS room_area,
-            sum(built_area) FILTER (WHERE capacity_eligible)
+            -- D25/D26: unbuilt allowed floor area (over-built lots add 0)
+            sum(allowed_std_area - counted_built) FILTER (WHERE capacity_eligible) AS room_area,
+            sum(counted_built) FILTER (WHERE capacity_eligible)
                 / nullif(sum(allowed_std_area) FILTER (WHERE capacity_eligible), 0) AS pct_built_std,
-            sum(built_area) FILTER (WHERE capacity_eligible)
+            sum(counted_built_aff) FILTER (WHERE capacity_eligible)
                 / nullif(sum(allowed_aff_area) FILTER (WHERE capacity_eligible), 0) AS pct_built_aff,
             sum(allowed_aff_area) FILTER (WHERE capacity_eligible)
                 / nullif(sum(allowed_std_area) FILTER (WHERE capacity_eligible), 0) - 1 AS extra_aff_pct,

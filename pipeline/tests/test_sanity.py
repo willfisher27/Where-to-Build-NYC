@@ -149,7 +149,7 @@ def test_nearby_half_mile_around_1_java_st():
 
 def test_nearby_room_to_grow_matches_exact_lots(con):
     """§5: the 100-ft grid squares in near/*.json give nearly the same % built within ½ mile of
-    1 Java St as an exact per-lot query (1,439 lots, 67.3% on 2026-12-13)."""
+    1 Java St as an exact per-lot query (1,439 lots, 67.3% on 2026-12-13; 60.2% once each lot counts up to its limit, D26, 2026-12-15)."""
     folder, metrics_path = WEB_DATA / "near", PROCESSED / "lot_metrics.parquet"
     if not folder.exists() or not metrics_path.exists():
         pytest.skip("run `make build` first")
@@ -164,14 +164,14 @@ def test_nearby_room_to_grow_matches_exact_lots(con):
                 if (((gx + 0.5) * sq - x) ** 2 + ((gy + 0.5) * sq - y) ** 2) ** 0.5 <= r:
                     built, allowed, lots, room = built + b, allowed + a, lots + n, room + rm
     exact_lots, exact_pct, exact_room = con.execute(
-        f"""SELECT count(*), sum(built_area) / sum(allowed_std_area),
-                   sum(greatest(allowed_std_area - built_area, 0)) FROM '{metrics_path}'
+        f"""SELECT count(*), sum(counted_built) / sum(allowed_std_area),
+                   sum(allowed_std_area - counted_built) FROM '{metrics_path}'
             WHERE capacity_eligible AND x_2263 IS NOT NULL
               AND sqrt((x_2263 - {x}) ^ 2 + (y_2263 - {y}) ^ 2) <= {r}"""
     ).fetchall()[0]
     assert lots == pytest.approx(exact_lots, rel=0.02)
     assert built / allowed == pytest.approx(exact_pct, abs=0.01)
-    assert room == pytest.approx(exact_room, rel=0.03)  # D25: unbuilt area, over-built lots as 0
+    assert room == pytest.approx(exact_room, rel=0.03)  # D25/D26: unbuilt area, over-built lots as 0
 
 
 def test_home_sizes_in_meta():

@@ -26,7 +26,7 @@ const COLUMNS: { key: Key; label: string; help: string; num: boolean; fmt: (r: N
   {
     key: 'pct_built_std',
     label: '% of allowed floor area built',
-    help: 'Floor area built, as a share of what zoning allows on lots where housing is allowed.',
+    help: 'Floor area built, counting each lot up to its limit, as a share of what zoning allows on lots where housing is allowed.',
     num: true,
     fmt: (r) => fmtPct(r.pct_built_std),
   },
