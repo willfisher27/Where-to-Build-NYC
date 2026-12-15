@@ -1,6 +1,6 @@
 # Where to Build NYC
 
-**Live site: https://nyc-neighborhood-building.vercel.app**
+**Live site: https://where-to-build-nyc.vercel.app**
 
 A free public website that shows where New York City has room to build more housing. For every neighborhood and for any address, it answers:
 
