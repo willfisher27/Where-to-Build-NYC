@@ -12,6 +12,7 @@ import { NeighborhoodPicker } from './components/NeighborhoodPicker'
 import { Compare } from './components/Compare'
 import { MapErrorBoundary, NeighborhoodMap } from './components/NeighborhoodMap'
 import { Pipeline } from './components/Pipeline'
+import { RoomSummary } from './components/RoomSummary'
 import { Underused } from './components/Underused'
 import { dataUrl } from './data'
 import type { Meta, Neighborhood, NtaIndexRow } from './types'
@@ -138,11 +139,11 @@ export default function App() {
           {lotBbl && <AddressSearch label="Look up another address" />}
           {isNta && (
             <nav className="jump" aria-label="Sections">
-              <a href="#built" onClick={(e) => jump(e, 'built')}>Built</a>
-              <a href="#pipeline" onClick={(e) => jump(e, 'pipeline')}>Coming soon</a>
               <a href="#capacity" onClick={(e) => jump(e, 'capacity')}>Room to grow</a>
-              <a href="#zoning" onClick={(e) => jump(e, 'zoning')}>Zoning changes</a>
               <a href="#underused" onClick={(e) => jump(e, 'underused')}>Underused lots</a>
+              <a href="#pipeline" onClick={(e) => jump(e, 'pipeline')}>Coming soon</a>
+              <a href="#zoning" onClick={(e) => jump(e, 'zoning')}>Zoning changes</a>
+              <a href="#built" onClick={(e) => jump(e, 'built')}>Built</a>
               <a href="#about" onClick={(e) => jump(e, 'about')}>About the data</a>
             </nav>
           )}
@@ -155,14 +156,16 @@ export default function App() {
           <Compare index={index} meta={meta} />
         ) : (
           <>
+            {/* capacity first: room to grow, then underused lots, then what's coming (D27) */}
+            <RoomSummary n={nta} meta={meta} />
             <MapErrorBoundary key={nta.code}>
               <NeighborhoodMap n={nta} tiles={meta.tiles} />
             </MapErrorBoundary>
-            <Built n={nta} meta={meta} />
-            <Pipeline n={nta} meta={meta} />
             <Capacity n={nta} meta={meta} citywidePct={meta.citywide.pct_built_std} />
-            <ZoningChanges n={nta} meta={meta} />
             <Underused n={nta} meta={meta} />
+            <Pipeline n={nta} meta={meta} />
+            <ZoningChanges n={nta} meta={meta} />
+            <Built n={nta} meta={meta} />
           </>
         )}
       </main>

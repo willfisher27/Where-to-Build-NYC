@@ -81,7 +81,7 @@ function toFeatures(n: Neighborhood) {
 
 export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['tiles'] }) {
   const el = useRef<HTMLDivElement>(null)
-  const [layer, setLayer] = useState<Layer>('pipeline')
+  const [layer, setLayer] = useState<Layer>(tiles ? 'capacity' : 'underused')
   // The map whose style + layers have finished loading. Tied to the instance so that, when the
   // neighborhood changes and a new map is created, nothing draws on it before its own 'load'.
   const [loaded, setLoaded] = useState<maplibregl.Map | null>(null)
@@ -205,17 +205,17 @@ export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['ti
       <h2 id="map-h" className="visually-hidden">Map of {n.name}</h2>
       <fieldset className="segmented">
         <legend className="visually-hidden">What to show on the map</legend>
-        <label>
-          <input type="radio" name="layer" checked={layer === 'pipeline'} onChange={() => setLayer('pipeline')} /> Coming soon
-        </label>
-        <label>
-          <input type="radio" name="layer" checked={layer === 'underused'} onChange={() => setLayer('underused')} /> Underused lots
-        </label>
         {tiles && (
           <label>
             <input type="radio" name="layer" checked={layer === 'capacity'} onChange={() => setLayer('capacity')} /> Room to grow
           </label>
         )}
+        <label>
+          <input type="radio" name="layer" checked={layer === 'underused'} onChange={() => setLayer('underused')} /> Underused lots
+        </label>
+        <label>
+          <input type="radio" name="layer" checked={layer === 'pipeline'} onChange={() => setLayer('pipeline')} /> Coming soon
+        </label>
       </fieldset>
       {failed && (
         <p className="map-fallback" role="status">

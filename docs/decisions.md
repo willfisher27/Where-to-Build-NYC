@@ -99,6 +99,9 @@ Rules in methodology §3 "Homes estimate".
 **D26 — Neighborhood % built counts each lot up to its limit** (2026-12-15)
 Per the user: a lot built over its allowed floor area counts as 100%, so a neighborhood's % shows the true share left to build and over-built lots can't offset (or make negative) room elsewhere. Applies to neighborhoods, citywide, Compare, map blocks and the nearby radius; lot pages and the lot map keep each lot's own %. Lots in a combined zoning lot (D24) are capped as a whole site, since floor area moves between them: without that, about 22M sq ft of development rights already used next door would count as room. The neighborhood page still says how much floor area is over the limits. Methodology §3.
 
+**D27 — Lead with room to grow** (2026-12-15)
+Per the user: built-vs-allowed capacity and underused lots are the site's most distinctive data (CityTracker and DCP already cover filings and completions), so every page leads with them: room to grow, then underused lots, then coming soon. Neighborhood pages open with a "Room left to build" summary before the map, maps open on the room-to-grow layer, the home page describes the site that way, and Compare becomes a map of neighborhoods shaded by % built (switchable to other measures, with the table one click away). Built-over-time stays, last. Rules in methodology §7.
+
 ## Open — propose options, then ask
 
 **O1 — Overall architecture** → decided, see D14.

@@ -11,16 +11,17 @@ export function Home({ index, lastNta }: { index: NtaIndexRow[]; lastNta: string
       <div className="hero">
         <h1>NYC Housing Near You</h1>
         <p className="hero-lede">
-          How housing is changing across New York City: homes built since 2010, what's on the way, and how much more
-          zoning allows.
+          Where New York has room to build: how much of the floor area zoning allows is already built, where the vacant
+          and underused lots are, and what's on the way.
         </p>
       </div>
       <div className="mode-cards">
         <section className="mode-card" aria-labelledby="mode-nta">
           <h2 id="mode-nta">Explore a neighborhood</h2>
           <p>
-            Pick one of {n} neighborhoods to see homes finished since 2010, what's permitted or under construction, how
-            much of what zoning allows has been built, recent rezonings, and vacant or underused lots, all on a map.
+            Pick one of {n} neighborhoods to see how much room its zoning leaves, lot by lot on a map, and roughly how
+            many homes that could be. Then its vacant and underused lots, what's permitted or under construction,
+            recent rezonings, and homes finished since 2010.
           </p>
           <NeighborhoodPicker index={index} value="" />
           {last && (
@@ -32,19 +33,19 @@ export function Home({ index, lastNta }: { index: NtaIndexRow[]; lastNta: string
         <section className="mode-card" aria-labelledby="mode-near">
           <h2 id="mode-near">Look up an address</h2>
           <p>
-            Type an NYC address to see what zoning allows on that lot and how much of it is built, plus homes finished,
-            under construction or planned nearby, and rezonings close by.
+            Type an NYC address to see what zoning allows on that lot and how much of it is built, how much room is left
+            nearby, the underused lots close by, and what's under construction or planned.
           </p>
           <AddressSearch label="Address" />
         </section>
         <section className="mode-card" aria-labelledby="mode-compare">
           <h2 id="mode-compare">Compare neighborhoods</h2>
           <p>
-            See every neighborhood side by side, ranked by homes built, homes permitted, share of allowed floor area
-            built, and underused land.
+            See every neighborhood on one map, shaded by how much of its allowed floor area is built, or by underused
+            land, homes permitted or homes built. Switch to a sortable table any time.
           </p>
           <a className="mode-button" href="#compare">
-            See the rankings →
+            See the map →
           </a>
         </section>
       </div>

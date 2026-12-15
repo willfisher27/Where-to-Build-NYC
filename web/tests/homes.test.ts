@@ -1,7 +1,7 @@
 // D25 homes estimate against hand-computed examples. Run: npm test (node --test).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { boroughCode, homesRange, homesText, roundHomes } from '../src/homes.ts'
+import { boroughCode, homesRange, homesShort, homesText, roundHomes } from '../src/homes.ts'
 
 // Brooklyn, PLUTO 26v3: middle half of 1,587 buildings with 10+ homes since 2015
 const BK = { buildings: 1587, low: 806, mid: 950, high: 1173 }
@@ -37,4 +37,10 @@ test('borough from NTA code or BBL', () => {
   assert.equal(boroughCode('BK0101'), '3')
   assert.equal(boroughCode('SI0305'), '5')
   assert.equal(boroughCode('1000477501'), '1')
+})
+
+test('short form for stat tiles', () => {
+  assert.equal(homesShort(1_000_000, BK), '850–1,200')
+  assert.equal(homesShort(1000, BK), 'up to 1')
+  assert.equal(homesShort(500, BK), '0')
 })

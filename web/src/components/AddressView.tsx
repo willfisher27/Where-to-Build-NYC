@@ -470,21 +470,6 @@ function NearbyStats({ near, radiusMi, meta }: { near: NearbyCell | null; radius
   return (
     <div className="stat-row" aria-live="polite">
       <div className="stat">
-        <span className="stat-label">Coming soon within {r}</span>
-        <span className="stat-value">{near ? fmtSigned(sum(near.pipeline)) : '…'}</span>
-        <span className="stat-sub">homes, net (City Planning)</span>
-      </div>
-      <div className="stat">
-        <span className="stat-label">Recent filings within {r}</span>
-        <span className="stat-value">{near ? fmtSigned(sum(near.recent)) : '…'}</span>
-        <span className="stat-sub">homes, net (not yet verified)</span>
-      </div>
-      <div className="stat">
-        <span className="stat-label">Underused lots within {r}</span>
-        <span className="stat-value">{near ? fmtInt(near.underused.length) : '…'}</span>
-        <span className="stat-sub">where housing is allowed</span>
-      </div>
-      <div className="stat">
         <span className="stat-label">Room to grow within {r}</span>
         <span className="stat-value">
           {near ? (near.capacity.allowed > 0 ? fmtPct(near.capacity.built / near.capacity.allowed) : '—') : '…'}
@@ -493,6 +478,21 @@ function NearbyStats({ near, radiusMi, meta }: { near: NearbyCell | null; radius
           of allowed floor area built, on {near ? fmtInt(near.capacity.lots) : '…'} lots (citywide{' '}
           {fmtPct(meta.citywide.pct_built_std)})
         </span>
+      </div>
+      <div className="stat">
+        <span className="stat-label">Underused lots within {r}</span>
+        <span className="stat-value">{near ? fmtInt(near.underused.length) : '…'}</span>
+        <span className="stat-sub">where housing is allowed</span>
+      </div>
+      <div className="stat">
+        <span className="stat-label">Coming soon within {r}</span>
+        <span className="stat-value">{near ? fmtSigned(sum(near.pipeline)) : '…'}</span>
+        <span className="stat-sub">homes, net (City Planning)</span>
+      </div>
+      <div className="stat">
+        <span className="stat-label">Recent filings within {r}</span>
+        <span className="stat-value">{near ? fmtSigned(sum(near.recent)) : '…'}</span>
+        <span className="stat-sub">homes, net (not yet verified)</span>
       </div>
     </div>
   )
@@ -539,6 +539,39 @@ function NearbyTables({ near, meta, radiusMi }: { near: NearbyCell; meta: Meta; 
   const r = `${radiusMi === 0.25 ? '¼' : radiusMi === 0.5 ? '½' : '1'} mile`
   return (
     <>
+      <h3 id="underused-near">Underused lots within {r}</h3>
+      {near.underused.length === 0 ? (
+        <p className="explain">No underused lots within {r}.</p>
+      ) : (
+        <div className="table-scroll">
+          <table className="projects">
+            <thead>
+              <tr>
+                <th scope="col">Address</th>
+                <th scope="col">What's there</th>
+                <th scope="col">Zoning</th>
+                <th scope="col" className="num">Unbuilt floor area allowed</th>
+                <th scope="col" className="num">Distance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cut('u', near.underused).map((u) => (
+                <tr key={u.bbl}>
+                  <th scope="row">
+                    <a href={`#lot/${u.bbl}`}>{u.address ? titleCase(u.address) : `Lot ${u.bbl}`}</a>
+                  </th>
+                  <td>{meta.underused_categories[u.category]}</td>
+                  <td>{u.zonedist1 ?? '—'}</td>
+                  <td className="num">{fmtSqft(u.unused_area)}</td>
+                  <td className="num">{fmtMiles(u.dist)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {more('u', near.underused.length, 'underused lots')}
+        </div>
+      )}
+
       <h3>Coming soon within {r}</h3>
       {near.pipeline.length === 0 ? (
         <p className="explain">No projects in City Planning's Housing Database within {r}.</p>
@@ -605,38 +638,6 @@ function NearbyTables({ near, meta, radiusMi }: { near: NearbyCell; meta: Meta; 
         </div>
       )}
 
-      <h3 id="underused-near">Underused lots within {r}</h3>
-      {near.underused.length === 0 ? (
-        <p className="explain">No underused lots within {r}.</p>
-      ) : (
-        <div className="table-scroll">
-          <table className="projects">
-            <thead>
-              <tr>
-                <th scope="col">Address</th>
-                <th scope="col">What's there</th>
-                <th scope="col">Zoning</th>
-                <th scope="col" className="num">Unbuilt floor area allowed</th>
-                <th scope="col" className="num">Distance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cut('u', near.underused).map((u) => (
-                <tr key={u.bbl}>
-                  <th scope="row">
-                    <a href={`#lot/${u.bbl}`}>{u.address ? titleCase(u.address) : `Lot ${u.bbl}`}</a>
-                  </th>
-                  <td>{meta.underused_categories[u.category]}</td>
-                  <td>{u.zonedist1 ?? '—'}</td>
-                  <td className="num">{fmtSqft(u.unused_area)}</td>
-                  <td className="num">{fmtMiles(u.dist)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {more('u', near.underused.length, 'underused lots')}
-        </div>
-      )}
       <h3 id="rezonings-near">Rezonings within {r}</h3>
       {(() => {
         // one row per project, at its nearest lot
@@ -687,7 +688,7 @@ function AddressMap({
   const current = useRef<maplibregl.Map | null>(null)
   const [loaded, setLoaded] = useState<maplibregl.Map | null>(null)
   const [failed, setFailed] = useState(false)
-  const [layer, setLayer] = useState<MapLayer>('pipeline')
+  const [layer, setLayer] = useState<MapLayer>(tiles ? 'capacity' : 'underused')
   const [zoom, setZoom] = useState(14)
 
   useEffect(() => {
@@ -837,17 +838,17 @@ function AddressMap({
     <div className="map-block">
       <fieldset className="segmented">
         <legend className="visually-hidden">What to show on the map</legend>
-        <label>
-          <input type="radio" name="addr-layer" checked={layer === 'pipeline'} onChange={() => setLayer('pipeline')} /> Coming soon
-        </label>
-        <label>
-          <input type="radio" name="addr-layer" checked={layer === 'underused'} onChange={() => setLayer('underused')} /> Underused lots
-        </label>
         {tiles && (
           <label>
             <input type="radio" name="addr-layer" checked={layer === 'capacity'} onChange={() => setLayer('capacity')} /> Room to grow
           </label>
         )}
+        <label>
+          <input type="radio" name="addr-layer" checked={layer === 'underused'} onChange={() => setLayer('underused')} /> Underused lots
+        </label>
+        <label>
+          <input type="radio" name="addr-layer" checked={layer === 'pipeline'} onChange={() => setLayer('pipeline')} /> Coming soon
+        </label>
       </fieldset>
       {failed && (
         <p className="map-fallback" role="status">

@@ -8,6 +8,7 @@ Writes:
     web/public/data/meta.json                            (sources, versions, dates)
     web/public/data/ntas.json                            (one row per NTA, headline numbers)
     web/public/data/nta/<NTA>.json                       (everything one neighborhood page needs)
+    web/public/data/ntas.geojson                         (all NTA boundaries, for the Compare map)
 """
 
 from __future__ import annotations
@@ -33,6 +34,13 @@ def _clean(v):
     if isinstance(v, (dt.date, dt.datetime)):
         return v.isoformat()
     return v
+
+
+def _round_coords(g, digits: int = 5):
+    """GeoJSON geometry with coordinates rounded (5 decimals is about 1 m)."""
+    def r(c):
+        return [round(c[0], digits), round(c[1], digits)] if isinstance(c[0], float) else [r(x) for x in c]
+    return {**g, "coordinates": r(g["coordinates"])}
 
 
 def rows(con, sql: str, params: list | None = None) -> list[dict]:
@@ -344,6 +352,17 @@ def main(argv: list[str]) -> None:
         [zoning_changes.FAST_TRACK["cdtas"]],
     )
     (WEB_DATA / "ntas.json").write_text(json.dumps(index, separators=(",", ":")))
+
+    # Compare map: every NTA boundary in one file; stats come from ntas.json, joined by code in the browser
+    shapes = con.execute(
+        "SELECT nta2020, ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, 0.0001)) FROM nta ORDER BY nta2020"
+    ).fetchall()
+    geo = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"code": code}, "geometry": _round_coords(json.loads(g))}
+        for code, g in shapes
+    ]}
+    (WEB_DATA / "ntas.geojson").write_text(json.dumps(geo, separators=(",", ":")))
+    print(f"  ntas.geojson: {len(shapes)} shapes, {(WEB_DATA / 'ntas.geojson').stat().st_size / 1e3:.0f} KB")
 
     for n in index:
         payload = nta_payload(con, n["code"], years)

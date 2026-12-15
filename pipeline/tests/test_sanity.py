@@ -198,3 +198,14 @@ def test_pluto_true_false_flags_parsed(con):
         f"count(*) FILTER (WHERE mih_opt1 OR mih_opt2 OR mih_opt3 OR mih_opt4) FROM '{path}'"
     ).fetchone()
     assert split > 10_000 and mih > 5_000
+
+
+def test_compare_map_has_every_neighborhood():
+    """D27: ntas.geojson holds one shape per row of ntas.json, joined by code in the browser."""
+    geo_path = WEB_DATA / "ntas.geojson"
+    if not geo_path.exists():
+        pytest.skip("run `make build` first")
+    geo = json.loads(geo_path.read_text())
+    index = json.loads((WEB_DATA / "ntas.json").read_text())
+    assert sorted(f["properties"]["code"] for f in geo["features"]) == sorted(r["code"] for r in index)
+    assert all(f["geometry"]["type"] in ("Polygon", "MultiPolygon") for f in geo["features"])

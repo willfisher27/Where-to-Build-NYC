@@ -46,6 +46,17 @@ export function roundHomes(n: number): number {
 const int = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const homes = (n: number) => `${int.format(n)} ${n === 1 ? 'home' : 'homes'}`
 
+/** Just the numbers, for a stat tile: "1,400–2,100", "up to 2", "0". */
+export function homesShort(area: number, size: HomeSize): string {
+  const r = homesRange(area, size)
+  const low = roundHomes(r.low)
+  const high = roundHomes(r.high)
+  if (high < 1) return '0'
+  if (low < 1) return `up to ${int.format(high)}`
+  if (low === high) return int.format(low)
+  return `${int.format(low)}–${int.format(high)}`
+}
+
 /** "about 1,400–2,100 homes", "up to 2 homes", "less than one home". */
 export function homesText(area: number, size: HomeSize): string {
   const r = homesRange(area, size)

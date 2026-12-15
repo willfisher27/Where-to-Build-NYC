@@ -201,6 +201,17 @@ Explains where §3's allowed floor area may be out of date or about to change. N
 
 **Affordable homes and the affordable limit (§3).** On the lot page, a lot above 110% of the standard limit but within 110% of `AffResFAR` is said to use the affordable-housing limit only if a completed Housing Database new building on the lot has `HPDAffrdbl > 0` (HPD-counted affordable homes); the page then gives % built against the affordable limit. Otherwise it says a bonus is possible but unconfirmed. Neighborhood figures don't change.
 
+## 7. Compare neighborhoods and page order
+**Page order (D27).** Room to grow leads everywhere, then underused lots, then what's coming:
+- Neighborhood page: "Room left to build" summary (§3 % built, `room_area`, homes estimates for every lot and for underused lots, D25), then the map (opens on "Room to grow"), then Room to grow, Underused lots, Coming soon, Zoning changes, Built.
+- Address page: nearby stats in the order room to grow, underused lots, coming soon, recent filings; the map opens on "Room to grow"; nearby tables list underused lots before projects.
+
+**Compare map.** Every NTA (`ntas.geojson`, boundaries simplified at 0.0001° and rounded to 5 decimals) shaded by one measure from `ntas.json`, with a table view of the same numbers (sortable; default: least built first).
+- **% of allowed floor area built** (default, §3 with D26): fixed bins under 50%, 50–60%, 60–70%, 70–80%, 80% or more; darker = more room left, the lot map's blues. Narrower than the lot map's quarters because neighborhoods cluster (26v3: the middle 80% fall between 49% and 76%).
+- **Underused land** (acres, §4), **permitted per 1,000 homes** and **built per 1,000 homes** (§Geography): quintile bins across residential NTAs, cut points rounded to two significant figures (duplicates merged); darker = more.
+- Non-residential NTAs (`NTAType` ≠ 0: parks, cemeteries, airports) aren't ranked and use the lot map's park green; a residential NTA with no value uses the "not counted" gray.
+- Choosing a borough zooms the map to it and fades the rest; selecting a neighborhood opens its page. The table is the keyboard and screen-reader equivalent.
+
 ## Required acknowledgements (must appear in the UI)
 1. **Floor area isn't homes.** Capacity is floor area; actual units depend on unit sizes, building design, and other zoning rules. Home counts (§3, D25) are a rough range with their assumption shown beside them.
 2. **Coming-soon gaps.** Projects that don't need public review don't appear until they file with DOB. A permit doesn't mean construction has started, and some permitted projects stall.
