@@ -1,4 +1,4 @@
-# NYC Housing Near You — Project Instructions
+# Where to Build NYC — Project Instructions
 
 ## What we're building
 A public, free dashboard that shows NYC residents (and anyone curious) how housing is changing in their neighborhood and near a specific address:

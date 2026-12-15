@@ -102,6 +102,9 @@ Per the user: a lot built over its allowed floor area counts as 100%, so a neigh
 **D27 — Lead with room to grow** (2026-12-15)
 Per the user: built-vs-allowed capacity and underused lots are the site's most distinctive data (CityTracker and DCP already cover filings and completions), so every page leads with them: room to grow, then underused lots, then coming soon. Neighborhood pages open with a "Room left to build" summary before the map, maps open on the room-to-grow layer, the home page describes the site that way, and Compare becomes a map of neighborhoods shaded by % built (switchable to other measures, with the table one click away). Built-over-time stays, last. Rules in methodology §7.
 
+**D28 — Rename to "Where to Build NYC"; state % built once** (2026-12-15)
+Per the user: the site is renamed from "NYC Housing Near You" to "Where to Build NYC" (page title, home heading, breadcrumb, README) to match its focus on room to build. On neighborhood pages the % built and its bar appear only in the top summary; the lower section, retitled "How much it can grow," keeps the explanation, the unbuilt-floor-area box, the affordable bonus and the homes estimate. The Vercel project and URL are unchanged unless renamed in Vercel settings.
+
 ## Open — propose options, then ask
 
 **O1 — Overall architecture** → decided, see D14.

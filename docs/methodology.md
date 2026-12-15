@@ -203,7 +203,7 @@ Explains where §3's allowed floor area may be out of date or about to change. N
 
 ## 7. Compare neighborhoods and page order
 **Page order (D27).** Room to grow leads everywhere, then underused lots, then what's coming:
-- Neighborhood page: "Room left to build" summary (§3 % built, `room_area`, homes estimates for every lot and for underused lots, D25), then the map (opens on "Room to grow"), then Room to grow, Underused lots, Coming soon, Zoning changes, Built.
+- Neighborhood page: "Room left to build" summary (§3 % built, `room_area`, homes estimates for every lot and for underused lots, D25), then the map (opens on "Room to grow"), then How much it can grow (the explanation, unbuilt floor area and homes estimates; the % built and its bar appear only in the summary, D28), Underused lots, Coming soon, Zoning changes, Built.
 - Address page: nearby stats in the order room to grow, underused lots, coming soon, recent filings; the map opens on "Room to grow"; nearby tables list underused lots before projects.
 
 **Compare map.** Every NTA (`ntas.geojson`, boundaries simplified at 0.0001° and rounded to 5 decimals) shaded by one measure from `ntas.json`, with a table view of the same numbers (sortable; default: least built first).

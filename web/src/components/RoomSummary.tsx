@@ -4,7 +4,7 @@ import { jumpTo } from '../jump'
 import type { Meta, Neighborhood } from '../types'
 
 // Top of a neighborhood page, before the map: how much room zoning leaves (methodology §3, D25/D26).
-// The full explanation, caveats and sources are in the "Room to grow" section below.
+// The full explanation, caveats and sources are in the "How much it can grow" section below.
 export function RoomSummary({ n, meta }: { n: Neighborhood; meta: Meta }) {
   const c = n.capacity
   const pct = c.pct_built_std

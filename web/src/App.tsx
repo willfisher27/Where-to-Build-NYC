@@ -123,7 +123,7 @@ export default function App() {
       <header className="site-header">
         <div className="page">
           <nav className="crumbs" aria-label="Breadcrumb">
-            <a href="#">← NYC Housing Near You</a>
+            <a href="#">← Where to Build NYC</a>
             <span aria-current="page">{mode}</span>
           </nav>
           <h1>
@@ -139,7 +139,7 @@ export default function App() {
           {lotBbl && <AddressSearch label="Look up another address" />}
           {isNta && (
             <nav className="jump" aria-label="Sections">
-              <a href="#capacity" onClick={(e) => jump(e, 'capacity')}>Room to grow</a>
+              <a href="#capacity" onClick={(e) => jump(e, 'capacity')}>How much it can grow</a>
               <a href="#underused" onClick={(e) => jump(e, 'underused')}>Underused lots</a>
               <a href="#pipeline" onClick={(e) => jump(e, 'pipeline')}>Coming soon</a>
               <a href="#zoning" onClick={(e) => jump(e, 'zoning')}>Zoning changes</a>

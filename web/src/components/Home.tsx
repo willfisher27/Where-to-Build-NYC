@@ -9,7 +9,7 @@ export function Home({ index, lastNta }: { index: NtaIndexRow[]; lastNta: string
   return (
     <main className="page home">
       <div className="hero">
-        <h1>NYC Housing Near You</h1>
+        <h1>Where to Build NYC</h1>
         <p className="hero-lede">
           Where New York has room to build: how much of the floor area zoning allows is already built, where the vacant
           and underused lots are, and what's on the way.

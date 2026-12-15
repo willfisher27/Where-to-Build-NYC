@@ -11,12 +11,11 @@ export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta
   if (pct == null || !c.allowed_std_area) {
     return (
       <section id="capacity" aria-labelledby="capacity-h">
-        <h2 id="capacity-h">Room to grow</h2>
+        <h2 id="capacity-h">How much it can grow</h2>
         <p>Zoning doesn't allow housing on enough lots here to measure this.</p>
       </section>
     )
   }
-  const fill = Math.min(pct, 1)
   // D26: built floor area counted up to each lot's (or combined site's) limit
   const counted = c.counted_built_area ?? c.built_area
   const overBuilt = Math.max((c.built_area ?? 0) - (counted ?? 0), 0)
@@ -28,25 +27,15 @@ export function Capacity({ n, meta, citywidePct }: { n: Neighborhood; meta: Meta
 
   return (
     <section id="capacity" aria-labelledby="capacity-h">
-      <h2 id="capacity-h">Room to grow</h2>
-      <p className="lede">
-        {n.name} has built <strong>{fmtPct(pct)}</strong> of the floor area its zoning allows.
-      </p>
+      <h2 id="capacity-h">How much it can grow</h2>
+      {/* the % built and its bar lead the page (RoomSummary); this section explains it (D28) */}
       <p className="explain">
-        We add up the floor area of every building on lots where housing is allowed, counting each lot only up to its
+        To get the share built, we add up the floor area of every building on lots where housing is allowed, counting each lot only up to its
         own limit, and compare it with the most floor area zoning lets those lots have. Citywide the figure is{' '}
         {fmtPct(citywidePct)}.
         {overBuilt > 0.01 * (c.allowed_std_area ?? 0) &&
           ` Some buildings here are bigger than today’s zoning allows, usually because they went up under older rules (${fmtSqft(overBuilt)} more than their limits). They count as full, so that extra floor area doesn’t hide the room left on other lots.`}
       </p>
-
-      <div className="meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct * 100)} aria-label="Share of allowed floor area built">
-        <div className="meter-fill" style={{ width: `${fill * 100}%` }} />
-      </div>
-      <div className="meter-labels">
-        <span>Built (up to each lot’s limit): {fmtSqft(counted)}</span>
-        <span>Allowed: {fmtSqft(c.allowed_std_area)}</span>
-      </div>
 
       <div className="stat-row">
         <div className="stat">

@@ -1,4 +1,4 @@
-# NYC Housing Near You — one-command pipeline and site.
+# Where to Build NYC — one-command pipeline and site.
 PY := .venv/bin/python
 PIPE := cd pipeline && ../$(PY)
 
