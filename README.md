@@ -125,6 +125,7 @@ NYC Open Data ──► Python + DuckDB pipeline ──► JSON per neighborhood
   - Maps use [MapLibre GL](https://maplibre.org), charts use Recharts.
   - The site is fully static. It has a single small server function, `web/api/geocode.ts`, which keeps the Geoclient key private and doesn't log addresses.
 - **Hosting:** the site is on the **Vercel** free Hobby plan, and map tiles are on **Cloudflare R2**. The Hobby plan is non-commercial only, so adding ads or paid features would require a different plan.
+  - **If the site's address changes, add the new address to the R2 bucket's CORS policy** (Cloudflare → R2 → bucket → Settings → CORS Policy). R2 only lets the listed addresses read the map tiles, so on a new domain the lot map loads with no coloring while the rest of the page works.
 - **Automation:** GitHub Actions rebuilds the data, runs the tests and deploys (see below).
 
 ---
