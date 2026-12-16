@@ -32,6 +32,8 @@ export interface Meta {
   combined_lots: { used_threshold: number; sites: number; lots: number }
   sources: Record<string, { id: string; title: string; pulled_at: string; rows: number }>
   years: [number, number]
+  /** §3 what-if: [level, floor area ratio] for R1…R12 */
+  whatif_far?: [number, number][]
   /** D29: years without Buildings Department action before a pipeline job counts as stalled */
   stalled_years?: number
   citywide: {
@@ -159,6 +161,8 @@ export interface UnderusedLot {
 }
 
 export interface Neighborhood {
+  /** §3 what-if: [level, underused room, underused lots raised, all room, all lots raised] for R1…R12 */
+  whatif?: [number, number, number, number, number][]
   code: string
   name: string
   borough: string

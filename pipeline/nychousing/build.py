@@ -129,6 +129,12 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
         for r in rows(con, "SELECT zone, far, lots FROM nta_zone_mix WHERE nta2020 = ? ORDER BY lots DESC, zone LIMIT 5", [code])
     ]
 
+    # §3 what if every lot were zoned R1…R12: [level, underused room, underused lots raised, all room, all lots raised]
+    whatif = [
+        [r["level"], round(r["under_room"]), r["under_raised"], round(r["all_room"]), r["all_raised"]]
+        for r in rows(con, "SELECT * FROM nta_whatif WHERE nta2020 = ? ORDER BY level", [code])
+    ]
+
     summary = {r["category"]: r for r in rows(con, "SELECT * EXCLUDE (nta2020) FROM nta_underused WHERE nta2020 = ?", [code])}
     underused_summary = [
         {"category": k, "label": label, **{f: (summary.get(k) or {}).get(f) or 0 for f in ("lots", "acres", "unused_area")}}
@@ -190,6 +196,7 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
             "projects": recent_projects,
         },
         "capacity": capacity,
+        "whatif": whatif,
         "zoning_changes": {
             "fast_track": (info.get("cdta2020") or "") in zoning_changes.FAST_TRACK["cdtas"],
             "rezonings": rezonings,
@@ -431,6 +438,8 @@ def main(argv: list[str]) -> None:
         },
         "years": [years[0], years[-1]],
         "stalled_years": metrics.STALLED_YEARS,
+        # §3 what-if: floor area ratio used for each residential level, R1–R12
+        "whatif_far": [[k, v] for k, v in metrics.WHATIF_FAR.items()],
         "citywide": citywide,
         "underused_categories": metrics.UNDERUSED_CATEGORIES,
         # lot polygons on R2 (D11); null until R2_PUBLIC_URL is set, and the map falls back to dots

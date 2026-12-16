@@ -150,6 +150,15 @@ LOTS += [
     # manufacturing: housing not allowed, so not counted
     lot("3000080006", "X8", zonedist1="M1-1", residfar=0.0),
 ]
+# --- NTA X9: what if every lot were zoned R1…R12 (§3) ---
+LOTS += [
+    # vacant, R6 at 2.0: allowed 5000, built 0 -> underused, room today 5000
+    lot("3000090001", "X9", bldgclass="V0", landuse="11"),
+    # R6 at 2.0 on 2500 sf: allowed 5000, built 4000 -> room today 1000 (not underused: has a building)
+    lot("3000090002", "X9", bldgarea=4000.0, numbldgs=1.0, bldgclass="C1", landuse="02"),
+    # over its limit: allowed 5000, built 9000 -> room today 0
+    lot("3000090003", "X9", bldgarea=9000.0, numbldgs=1.0, bldgclass="C1", landuse="02"),
+]
 # --- NTA X7: city-owned underused lots, and lots that would need a rezoning (§4) ---
 LOTS += [
     # city-owned vacant lot, 4356 sf = 0.1 acre, unused 2.0*4356 = 8712
@@ -387,6 +396,21 @@ def test_lots_per_zoning_district(con):
     """§3: three R6B lots, one R4, one R5; the manufacturing lot isn't counted."""
     mix = con.execute("SELECT zone, far, lots FROM nta_zone_mix WHERE nta2020 = 'X8' ORDER BY lots DESC, zone").fetchall()
     assert mix == [("R6B", 2.0, 3), ("R4", 1.0, 1), ("R5", 1.5, 1)]
+
+
+def test_what_if_every_lot_were_rezoned(con):
+    """§3: level FAR x lot area, but never less than a lot is allowed today."""
+    w = {r[0]: r[1:] for r in con.execute(
+        """SELECT level, under_lots, under_raised, under_room, all_lots, all_raised, all_room
+           FROM nta_whatif WHERE nta2020 = 'X9'"""
+    ).fetchall()}
+    # R5 (1.5 x 2500 = 3750) is below today's 5000 on every lot: nothing changes
+    assert w[5] == pytest.approx((1, 0, 5000, 3, 0, 5000 + 1000 + 0))
+    # R8 (6.02 x 2500 = 15050): vacant 15050; 15050 - 4000 = 11050; 15050 - 9000 = 6050
+    assert w[8] == pytest.approx((1, 1, 15050, 3, 3, 15050 + 11050 + 6050))
+    # R7 (3.44 x 2500 = 8600): the over-built lot is raised but 8600 - 9000 < 0, so it stays at 0
+    assert w[7] == pytest.approx((1, 1, 8600, 3, 3, 8600 + 4600 + 0))
+    assert len(w) == 12
 
 
 def test_city_owned_underused_lots(con):

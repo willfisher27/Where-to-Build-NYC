@@ -112,7 +112,8 @@ caption { text-align: left; font-size: 13px; color: var(--text-secondary); paddi
 .link-button { background: none; border: none; color: var(--accent); font: inherit; font-size: 14px; padding: 8px 0; cursor: pointer; text-decoration: underline; }
 
 .gaps { background: var(--note-bg); border-radius: 10px; padding: 12px 16px; margin-top: 16px; font-size: 14px; }
-.gaps h4 { margin: 0 0 4px; font-size: 14px; }
+.gaps summary { cursor: pointer; font-size: 14px; font-weight: 700; }
+.gaps details[open] > summary { margin-bottom: 4px; }
 .gaps ul { margin: 0; padding-left: 18px; }
 .gaps li { margin: 2px 0; }
 
@@ -311,3 +312,10 @@ table.projects .sub { max-width: 220px; white-space: normal; }
 /* home page: "About this data" opens on click */
 .acks-fold > summary { cursor: pointer; font-size: 18px; font-weight: 700; }
 .acks-fold[open] > summary { margin-bottom: 12px; }
+
+/* what if every lot were zoned R1…R12 */
+.whatif { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--grid); }
+.whatif h3 { margin: 0 0 6px; }
+.whatif select { font: inherit; font-weight: 600; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--axis); background: var(--surface); color: var(--text-primary); max-width: 100%; }
+.whatif-value { font-size: 20px; }
+.whatif-note { display: block; margin-top: 6px; }

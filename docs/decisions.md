@@ -111,6 +111,9 @@ The Housing Database file on Open Data includes jobs DCP treats as inactive, so 
 **D30 — More context from data already in the pipeline; terms explained in place** (2026-12-15)
 Per the user, from a reviewed list: city rank in the top summary line; share of unbuilt floor area in the transit zone, with rank (§3); city-owned underused lots totaled and filterable (§4); a five-year trend and permits chart under Homes built (§1); a "would need a rezoning" bucket limited to vacant and parking lots (§4); plain-language definitions on tap, zoning codes labeled, and a method page in the site (§7). Not taken up from that list: borough averages, flood zones, building-size mix, affordable share, extra Compare measures, neighborhood search, shareable view links, cross-links to lot pages.
 
+**D31 — "What if all the lots were zoned to R1…R12" on the neighborhood page** (2026-12-17)
+Per the user: a dropdown of residential levels showing how the rough home counts change, for the underused lots and for every lot where housing is allowed. One floor area ratio per level (the plain district's, from PLUTO; R11 and R12 from City Planning's published maximums). A level at or below a lot's current zoning adds 0, never a negative, and the page says how many lots that covers. Labeled as a hypothetical with its assumptions; lots where housing isn't allowed today stay out. Neighborhood page only for now: the address radius would need per-lot data the nearby files don't carry. Methodology §3.
+
 ## Open — propose options, then ask
 
 **O1 — Overall architecture** → decided, see D14.

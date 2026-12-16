@@ -8,6 +8,7 @@ import { HomeSizeAssumption } from './Homes'
 import { zoneMix } from '../zoneMix'
 import { Term } from './Term'
 import { TypicalZoning } from './TypicalZoning'
+import { WhatIf } from './WhatIf'
 
 export function Capacity({
   n,
@@ -135,6 +136,9 @@ export function Capacity({
           </p>
           <HomeSizeAssumption size={size} sizes={meta.home_size} />
         </div>
+      )}
+      {size && (
+        <WhatIf n={n} meta={meta} size={size} underNow={underRoom} allNow={unused} commonFar={mix?.top[0].far ?? null} />
       )}
 
       <GapsNote>

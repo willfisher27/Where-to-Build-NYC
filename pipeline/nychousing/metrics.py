@@ -388,6 +388,57 @@ def nta_zone_mix(con: duckdb.DuckDBPyConnection) -> None:
     )
 
 
+# §3 "what if every lot were zoned…": one residential floor area ratio per district level.
+# R1–R10: PLUTO's ResidFAR for the plain district of that number (R1-2, R2, R3-2, R4, R5, R6, R7-1, R8,
+# R9, R10; test_sanity checks them against the release). R11 and R12 were created by City of Yes for
+# Housing Opportunity (Dec 2024) and aren't on any lot in PLUTO yet; 15 and 18 are City Planning's
+# published maximums, which come with a required share of affordable homes.
+WHATIF_FAR = {1: 0.75, 2: 0.75, 3: 0.75, 4: 1.0, 5: 1.5, 6: 2.43, 7: 3.44, 8: 6.02, 9: 7.52, 10: 10.0, 11: 15.0, 12: 18.0}
+WHATIF_BASE = {1: "R1-2", 2: "R2", 3: "R3-2", 4: "R4", 5: "R5", 6: "R6", 7: "R7-1", 8: "R8", 9: "R9", 10: "R10"}
+
+
+def nta_whatif(con: duckdb.DuckDBPyConnection) -> None:
+    """§3 what-if rezoning -> table nta_whatif (one row per neighborhood and level).
+
+    For each level, every lot is given the larger of what it is allowed today and level FAR x lot
+    area, so a level at or below a lot's current zoning changes nothing on that lot (never less
+    room than today). On a lot the level raises, room = the larger of (level FAR x lot area - floor
+    area already counted as built there) and its room today. Two sets: the underused lots (§4) and all counted lots (capacity_eligible).
+    *_raised counts the lots the level actually allows more on.
+    """
+    levels = ", ".join(f"({k}, {v})" for k, v in WHATIF_FAR.items())
+    con.execute(
+        f"""
+        CREATE OR REPLACE TABLE nta_whatif AS
+        WITH levels(level, far) AS (VALUES {levels}),
+        l AS (
+            SELECT nta2020, lotarea, built_area, allowed_std_area,
+                   underused_category IS NOT NULL AS under,
+                   capacity_eligible AS counted,
+                   -- room today, as each section already states it (§4 underused; §3 all counted lots)
+                   greatest(allowed_std_area - built_area, 0) AS under_now,
+                   allowed_std_area - counted_built AS all_now
+            FROM lot_metrics
+            WHERE nta2020 IS NOT NULL AND (underused_category IS NOT NULL OR capacity_eligible)
+        )
+        SELECT
+            nta2020, level, far,
+            count(*) FILTER (WHERE under) AS under_lots,
+            count(*) FILTER (WHERE under AND far * lotarea > allowed_std_area + 0.5) AS under_raised,
+            coalesce(sum(CASE WHEN far * lotarea > allowed_std_area + 0.5
+                              THEN greatest(far * lotarea - greatest(built_area, allowed_std_area - under_now), under_now)
+                              ELSE under_now END) FILTER (WHERE under), 0) AS under_room,
+            count(*) FILTER (WHERE counted) AS all_lots,
+            count(*) FILTER (WHERE counted AND far * lotarea > allowed_std_area + 0.5) AS all_raised,
+            coalesce(sum(CASE WHEN far * lotarea > allowed_std_area + 0.5
+                              THEN greatest(far * lotarea - greatest(built_area, allowed_std_area - all_now), all_now)
+                              ELSE all_now END) FILTER (WHERE counted), 0) AS all_room
+        FROM l CROSS JOIN levels
+        GROUP BY nta2020, level, far
+        """
+    )
+
+
 def nta_underused(con: duckdb.DuckDBPyConnection) -> None:
     """§4 neighborhood underused-lot summary -> table nta_underused."""
     con.execute(
@@ -484,6 +535,7 @@ def run_all(con: duckdb.DuckDBPyConnection, cutoff: str) -> list[str]:
     nta_capacity(con)
     nta_zone_mix(con)
     nta_underused(con)
+    nta_whatif(con)  # after combined_sites: it uses the final underused list
     nta_rezone(con)
     built_by_year(con)
     permits_by_year(con)

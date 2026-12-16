@@ -4,8 +4,11 @@ import type { ReactNode } from 'react'
 export function GapsNote({ children }: { children: ReactNode }) {
   return (
     <aside className="gaps" aria-label="What this doesn't show">
-      <h4>What this doesn't show</h4>
-      <ul>{children}</ul>
+      {/* closed until asked for, like "About this data" on the home page */}
+      <details>
+        <summary>What this doesn't show</summary>
+        <ul>{children}</ul>
+      </details>
     </aside>
   )
 }

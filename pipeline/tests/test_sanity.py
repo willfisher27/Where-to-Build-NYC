@@ -236,3 +236,23 @@ def test_compare_map_has_every_neighborhood():
     index = json.loads((WEB_DATA / "ntas.json").read_text())
     assert sorted(f["properties"]["code"] for f in geo["features"]) == sorted(r["code"] for r in index)
     assert all(f["geometry"]["type"] in ("Polygon", "MultiPolygon") for f in geo["features"])
+
+
+def test_what_if_levels_match_pluto_and_never_lose_room():
+    """§3 what-if: R1–R10 use PLUTO's ResidFAR for the plain district; no level gives less room than today."""
+    import duckdb
+
+    from nychousing import metrics
+
+    lots = PROCESSED / "lot_metrics.parquet"
+    if not lots.exists():
+        pytest.skip("run `make build` first")
+    far = dict(duckdb.sql(f"SELECT zonedist1, max(residfar) FROM '{lots}' GROUP BY 1").fetchall())
+    for level, district in metrics.WHATIF_BASE.items():
+        assert far[district] == pytest.approx(metrics.WHATIF_FAR[level]), district
+    n = json.loads((WEB_DATA / "nta" / f"{SLICE_NTA}.json").read_text())
+    under_now = sum(u["unused_area"] for u in n["underused"]["summary"])
+    rooms = [(r[1], r[3]) for r in n["whatif"]]
+    assert len(rooms) == 12
+    assert all(u >= under_now - 12 and a >= n["capacity"]["room_area"] - 12 for u, a in rooms)
+    assert rooms == sorted(rooms)  # a higher level never allows less
