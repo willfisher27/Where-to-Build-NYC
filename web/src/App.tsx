@@ -160,7 +160,7 @@ export default function App() {
         <CityBackdrop />
         <Home index={index} lastNta={lastNta()} />
         <div className="page">
-          <Acknowledgements meta={meta} />
+          <Acknowledgements meta={meta} fold />
         </div>
       </>
     )

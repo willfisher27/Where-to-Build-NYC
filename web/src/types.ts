@@ -21,7 +21,7 @@ export interface Meta {
     cell_ft: number
     capacity_ft?: number
     points: Record<string, number>
-    /** §3 typical zoning: [district, floor area ratio], least floor area first; capacity squares index into it */
+    /** §3 most common zoning: [district, floor area ratio]; capacity squares index into it */
     zones?: [string, number][]
   }
   underused_categories: Record<UnderusedKey, string>
@@ -125,9 +125,8 @@ export interface Capacity {
   room_area?: number
   /** the part of room_area on lots in the Greater Transit Zone */
   room_transit?: number
-  /** §3 typical zoning: district of the middle counted lot, and the floor area ratio it allows */
-  median_zone?: string
-  median_zone_far?: number
+  /** §3 most common zoning: [district, floor area ratio, lots] for the five districts with the most counted lots */
+  zones?: [string, number, number][]
   pct_built_std: number | null
   pct_built_aff: number | null
   extra_aff_pct: number | null

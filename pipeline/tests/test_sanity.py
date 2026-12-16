@@ -187,7 +187,7 @@ def test_nearby_room_to_grow_matches_exact_lots(con):
         for cy in range((y - r) // cell, (y + r) // cell + 1):
             f = folder / f"{cx}_{cy}.json"
             for gx, gy, b, a, n, rm, zones in json.loads(f.read_text()).get("capacity", []) if f.exists() else []:
-                assert sum(zones[1::2]) == n  # §3 typical zoning: every lot in the square has a district
+                assert sum(zones[1::2]) == n  # §3 most common zoning: every lot in the square has a district
                 if (((gx + 0.5) * sq - x) ** 2 + ((gy + 0.5) * sq - y) ** 2) ** 0.5 <= r:
                     built, allowed, lots, room = built + b, allowed + a, lots + n, room + rm
     exact_lots, exact_pct, exact_room = con.execute(

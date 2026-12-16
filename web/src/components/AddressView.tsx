@@ -17,7 +17,7 @@ import { ROOM_LEGEND, addRoomLayers, showRoom } from '../roomLayer'
 import { zoneLabel } from '../glossary'
 import { STAGE_COLOR, UNDERUSED_GROUP, UNDERUSED_GROUP_COLOR, UNDERUSED_GROUP_LABEL } from '../theme'
 import type { LotDetail, Meta, NearAffordable, NearRezoning, NearZoningLot, NearbyCell, NtaIndexRow, StageKey } from '../types'
-import { medianZone } from '../zoneMedian'
+import { zoneMix } from '../zoneMix'
 import { FastTrackNote, REZONING_STAGE, zapUrl } from './ZoningChanges'
 import { TypicalZoning } from './TypicalZoning'
 import { jumpTo } from '../jump'
@@ -545,12 +545,17 @@ function NearbyStats({ near, radiusMi, meta }: { near: NearbyCell | null; radius
   )
 }
 
-// §3 typical zoning within the radius: the middle lot's district, from the same grid squares as room to grow
+// §3 most common zoning within the radius: lots per district, from the same grid squares as room to grow
 function NearbyZoning({ near, radiusMi, meta }: { near: NearbyCell; radiusMi: number; meta: Meta }) {
-  const z = meta.nearby.zones ? medianZone(near.capacity.zones, meta.nearby.zones) : null
-  if (!z) return null
+  const zones = meta.nearby.zones
+  if (!zones) return null
+  const rows = Object.entries(near.capacity.zones).flatMap(([i, lots]) =>
+    zones[Number(i)] ? [{ code: zones[Number(i)][0], far: zones[Number(i)][1], lots }] : [],
+  )
+  const mix = zoneMix(rows, rows.reduce((a, r) => a + r.lots, 0))
+  if (!mix) return null
   const r = radiusMi === 0.25 ? '¼ mile' : radiusMi === 0.5 ? '½ mile' : '1 mile'
-  return <TypicalZoning code={z.code} far={z.far} where={`within ${r}`} />
+  return <TypicalZoning mix={mix} where={`within ${r}`} />
 }
 
 // D25: rough home counts within the radius, underused lots first, every lot as a ceiling

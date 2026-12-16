@@ -123,8 +123,11 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
     )
 
     capacity = one(con, "SELECT * EXCLUDE (nta2020) FROM nta_capacity WHERE nta2020 = ?", [code]) or {}
-    # §3 typical zoning: the district of the middle counted lot
-    capacity.update(one(con, "SELECT median_zone, median_zone_far FROM nta_median_zone WHERE nta2020 = ?", [code]) or {})
+    # §3 most common zoning: the five districts with the most counted lots (the rest is "other" in the UI)
+    capacity["zones"] = [
+        [r["zone"], r["far"], r["lots"]]
+        for r in rows(con, "SELECT zone, far, lots FROM nta_zone_mix WHERE nta2020 = ? ORDER BY lots DESC, zone LIMIT 5", [code])
+    ]
 
     summary = {r["category"]: r for r in rows(con, "SELECT * EXCLUDE (nta2020) FROM nta_underused WHERE nta2020 = ?", [code])}
     underused_summary = [
@@ -273,7 +276,7 @@ def write_nearby(con) -> dict:
     # summed per 100-ft grid square (by lot center) as [gx, gy, built, allowed, lots, room, zones], where room
     # is unbuilt allowed floor area with over-built lots counted as 0 (D25); the browser
     # keeps squares whose center is within the radius. Same formula as a neighborhood (§3).
-    # zones (§3 typical zoning) is the square's lots by zoning district, flat [zone index, lots, ...],
+    # zones (§3 most common zoning) is the square's lots by zoning district, flat [zone index, lots, ...],
     # where the index points into meta.nearby.zones, ordered by the floor area ratio each district allows.
     zones = con.execute(
         """SELECT zonedist1, max(residfar) FROM lot_metrics WHERE capacity_eligible

@@ -4,12 +4,11 @@ import type { Meta } from '../types'
 const REPO = 'https://github.com/willfisher27/NYC-Neighborhood-Building'
 
 /** The eight required acknowledgements from docs/methodology.md, plus data dates. */
-export function Acknowledgements({ meta }: { meta: Meta }) {
+export function Acknowledgements({ meta, fold = false }: { meta: Meta; fold?: boolean }) {
   const p = meta.releases.pluto
   const h = meta.releases.housingdb
-  return (
-    <footer className="site-footer" id="about">
-      <h2>About this data</h2>
+  const body = (
+    <>
       <ol className="acks">
         <li>
           <strong>Floor area isn't homes.</strong> "Room to grow" measures floor area. How many homes fit depends on unit
@@ -65,6 +64,22 @@ export function Acknowledgements({ meta }: { meta: Meta }) {
         plain-language list of the terms we use, or the <a href={REPO}>source code</a>. Page built{' '}
         {fmtDate(meta.built_at)}.
       </p>
+    </>
+  )
+  return (
+    <footer className="site-footer" id="about">
+      {fold ? (
+        // home page: closed until someone asks for it
+        <details className="acks-fold">
+          <summary>About this data</summary>
+          {body}
+        </details>
+      ) : (
+        <>
+          <h2>About this data</h2>
+          {body}
+        </>
+      )}
     </footer>
   )
 }

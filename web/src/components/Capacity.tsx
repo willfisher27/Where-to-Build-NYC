@@ -5,6 +5,7 @@ import { jumpTo } from '../jump'
 import { homesText, sizeFor } from '../homes'
 import { GapsNote, Source } from './Common'
 import { HomeSizeAssumption } from './Homes'
+import { zoneMix } from '../zoneMix'
 import { Term } from './Term'
 import { TypicalZoning } from './TypicalZoning'
 
@@ -40,6 +41,8 @@ export function Capacity({
   const transitShare = transit != null && unused > 0 ? transit / unused : null
   const transitRank = rankOf(index, n.code, (r) => r.room_transit, 'desc')
   const city = meta.citywide
+  // §3 most common zoning among the counted lots
+  const mix = zoneMix((c.zones ?? []).map(([code, far, lots]) => ({ code, far, lots })), c.eligible_lots ?? 0)
   const cityTransitShare = city.room_transit != null && city.room_area ? city.room_transit / city.room_area : null
 
   return (
@@ -66,11 +69,11 @@ export function Capacity({
             <span className="stat-sub">more floor area allowed</span>
           </div>
         )}
-        {c.median_zone && (
+        {mix && (
           <div className="stat">
-            <span className="stat-label">Typical zoning</span>
-            <span className="stat-value">{c.median_zone}</span>
-            <span className="stat-sub">the middle lot, by floor area allowed</span>
+            <span className="stat-label">Most common zoning</span>
+            <span className="stat-value">{mix.top[0].code}</span>
+            <span className="stat-sub">{fmtPct(mix.top[0].share)} of lots where housing is allowed</span>
           </div>
         )}
         {transitShare != null && (
@@ -81,9 +84,7 @@ export function Capacity({
           </div>
         )}
       </div>
-      {c.median_zone && c.median_zone_far != null && (
-        <TypicalZoning code={c.median_zone} far={c.median_zone_far} where={`in ${n.name}`} />
-      )}
+      {mix && <TypicalZoning mix={mix} where={`in ${n.name}`} />}
       {transitShare != null && (
         <p className="explain">
           {transit! > 0 ? (
@@ -160,8 +161,7 @@ export function Capacity({
         </li>
         <li>Parks, cemeteries, transportation and utility sites, and NYCHA developments are left out.</li>
         <li>
-          Typical zoning is the middle lot, counting each lot once whatever its size, and it names only the main
-          district; overlays and special districts can change what a lot may build.
+          The zoning bars count each lot once whatever its size, and name only the main district; overlays and special districts can change what a lot may build.
         </li>
         <li>
           "Near transit" uses the city's transit zone map, not the distance from each lot to a station. A few areas

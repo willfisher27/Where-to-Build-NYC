@@ -294,3 +294,20 @@ table.projects .sub { max-width: 220px; white-space: normal; }
 .method-doc pre { background: var(--note-bg); padding: 10px 12px; border-radius: 8px; overflow-x: auto; }
 .method-doc pre code { background: none; padding: 0; }
 .method-doc table { display: block; overflow-x: auto; margin: 8px 0; }
+
+/* most common zoning: one bar per district (single measure, one color; "other" is neutral) */
+.zone-mix { margin: 12px 0; }
+.zone-bars { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; max-width: 720px; }
+.zone-bars li { display: grid; grid-template-columns: 170px 1fr; gap: 12px; align-items: center; font-size: 14px; }
+.zone-bar-name { font-weight: 600; }
+.zone-bar-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.zone-bar { display: block; flex: none; height: 14px; background: var(--meter-fill); border-radius: 0 4px 4px 0; }
+.zone-bar-other { background: #9aa0a6; }
+.zone-bar-value { font-variant-numeric: tabular-nums; color: var(--text-primary); white-space: nowrap; }
+@media (max-width: 600px) {
+  .zone-bars li { grid-template-columns: 1fr; gap: 2px; }
+}
+
+/* home page: "About this data" opens on click */
+.acks-fold > summary { cursor: pointer; font-size: 18px; font-weight: 700; }
+.acks-fold[open] > summary { margin-bottom: 12px; }

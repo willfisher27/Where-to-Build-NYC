@@ -140,14 +140,14 @@ LOTS += [
     # Outer Transit Zone but over its limit (8000 > 5000) -> room 0
     lot("3000060004", "X6", bldgarea=8000.0, numbldgs=1.0, transitzone="Outer Transit Zone"),
 ]
-# --- NTA X8: typical zoning (§3): five counted lots, lined up by allowed floor area ratio ---
+# --- NTA X8: most common zoning (§3): counted lots per district ---
 LOTS += [
-    lot("3000080001", "X8", zonedist1="R8", residfar=6.02),
+    lot("3000080001", "X8", zonedist1="R6B", residfar=2.0),
     lot("3000080002", "X8", zonedist1="R4", residfar=1.0),
-    lot("3000080003", "X8", zonedist1="R6A", residfar=3.0),
+    lot("3000080003", "X8", zonedist1="R6B", residfar=2.0),
     lot("3000080004", "X8", zonedist1="R5", residfar=1.5),
     lot("3000080005", "X8", zonedist1="R6B", residfar=2.0),
-    # manufacturing: housing not allowed, so not in the line-up
+    # manufacturing: housing not allowed, so not counted
     lot("3000080006", "X8", zonedist1="M1-1", residfar=0.0),
 ]
 # --- NTA X7: city-owned underused lots, and lots that would need a rezoning (§4) ---
@@ -383,11 +383,10 @@ def test_room_near_transit(con):
     assert q1(con, "SELECT room_transit FROM nta_capacity WHERE nta2020 = 'X1'")[0] == 0
 
 
-def test_typical_zoning_is_the_middle_lot(con):
-    """§3: R4 1.0, R5 1.5, R6B 2.0, R6A 3.0, R8 6.02 -> the third of five is R6B."""
-    assert q1(con, "SELECT median_zone, median_zone_far FROM nta_median_zone WHERE nta2020 = 'X8'") == ("R6B", 2.0)
-    # even count: X6 has four counted lots, all R6 at 2.0; the lower middle lot is used
-    assert q1(con, "SELECT median_zone FROM nta_median_zone WHERE nta2020 = 'X6'") == ("R6",)
+def test_lots_per_zoning_district(con):
+    """§3: three R6B lots, one R4, one R5; the manufacturing lot isn't counted."""
+    mix = con.execute("SELECT zone, far, lots FROM nta_zone_mix WHERE nta2020 = 'X8' ORDER BY lots DESC, zone").fetchall()
+    assert mix == [("R6B", 2.0, 3), ("R4", 1.0, 1), ("R5", 1.5, 1)]
 
 
 def test_city_owned_underused_lots(con):

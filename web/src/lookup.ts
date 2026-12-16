@@ -70,7 +70,7 @@ export async function loadNearby(meta: Meta, x: number, y: number, radiusFt: num
       out.capacity.allowed += allowed
       out.capacity.lots += lots
       out.capacity.room += room ?? Math.max(allowed - built, 0)
-      // lots by zoning district, for the typical zoning within the radius (§3)
+      // lots by zoning district, for the most common zoning within the radius (§3)
       for (let i = 0; zones && i + 1 < zones.length; i += 2)
         out.capacity.zones[zones[i]] = (out.capacity.zones[zones[i]] ?? 0) + zones[i + 1]
     }
