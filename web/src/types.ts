@@ -17,7 +17,13 @@ export interface Meta {
     dobnow: { filed_after: string }
   }
   tiles: { url: string; min_zoom: number; block_min_zoom?: number; lots_url: string; lot_bucket: number } | null
-  nearby: { cell_ft: number; capacity_ft?: number; points: Record<string, number> }
+  nearby: {
+    cell_ft: number
+    capacity_ft?: number
+    points: Record<string, number>
+    /** §3 typical zoning: [district, floor area ratio], least floor area first; capacity squares index into it */
+    zones?: [string, number][]
+  }
   underused_categories: Record<UnderusedKey, string>
   /** D25: floor area per home in recent buildings, by borough */
   home_size?: HomeSizes
@@ -119,6 +125,9 @@ export interface Capacity {
   room_area?: number
   /** the part of room_area on lots in the Greater Transit Zone */
   room_transit?: number
+  /** §3 typical zoning: district of the middle counted lot, and the floor area ratio it allows */
+  median_zone?: string
+  median_zone_far?: number
   pct_built_std: number | null
   pct_built_aff: number | null
   extra_aff_pct: number | null
@@ -337,7 +346,12 @@ export interface NearbyCell {
   affordable: NearAffordable[]
   zoning_lot: NearZoningLot[]
   /** §5 room to grow within the radius: capacity-eligible lots, summed (from 100-ft grid squares) */
-  capacity: { built: number; allowed: number; lots: number; room: number }
+  capacity: { built: number; allowed: number; lots: number; room: number; zones: Record<number, number> }
 }
-/** raw near/X_Y.json: capacity squares are [gx, gy, built, allowed, lots, room] on a capacity_ft grid */
-export type NearbyFile = Omit<NearbyCell, 'capacity'> & { capacity?: [number, number, number, number, number, number?][] }
+/**
+ * raw near/X_Y.json: capacity squares are [gx, gy, built, allowed, lots, room, zones] on a capacity_ft grid;
+ * zones is flat [zone index, lots, ...] into meta.nearby.zones
+ */
+export type NearbyFile = Omit<NearbyCell, 'capacity'> & {
+  capacity?: [number, number, number, number, number, number?, number[]?][]
+}

@@ -58,18 +58,21 @@ export async function loadNearby(meta: Meta, x: number, y: number, radiusFt: num
   const kinds = ['pipeline', 'recent', 'underused', 'rezoning', 'affordable', 'zoning_lot'] as const
   const out: NearbyCell = {
     pipeline: [], recent: [], underused: [], rezoning: [], affordable: [], zoning_lot: [],
-    capacity: { built: 0, allowed: 0, lots: 0, room: 0 },
+    capacity: { built: 0, allowed: 0, lots: 0, room: 0, zones: {} },
   }
   const sq = meta.nearby.capacity_ft ?? 100
   for (const c of cells) {
     if (!c) continue
     // grid squares whose center is within the radius (methodology §5)
-    for (const [gx, gy, built, allowed, lots, room] of c.capacity ?? []) {
+    for (const [gx, gy, built, allowed, lots, room, zones] of c.capacity ?? []) {
       if (Math.hypot((gx + 0.5) * sq - x, (gy + 0.5) * sq - y) > radiusFt) continue
       out.capacity.built += built
       out.capacity.allowed += allowed
       out.capacity.lots += lots
       out.capacity.room += room ?? Math.max(allowed - built, 0)
+      // lots by zoning district, for the typical zoning within the radius (§3)
+      for (let i = 0; zones && i + 1 < zones.length; i += 2)
+        out.capacity.zones[zones[i]] = (out.capacity.zones[zones[i]] ?? 0) + zones[i + 1]
     }
     for (const kind of kinds) {
       for (const p of c[kind] ?? []) {

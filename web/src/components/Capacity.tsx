@@ -6,17 +6,16 @@ import { homesText, sizeFor } from '../homes'
 import { GapsNote, Source } from './Common'
 import { HomeSizeAssumption } from './Homes'
 import { Term } from './Term'
+import { TypicalZoning } from './TypicalZoning'
 
 export function Capacity({
   n,
   meta,
   index,
-  citywidePct,
 }: {
   n: Neighborhood
   meta: Meta
   index: NtaIndexRow[]
-  citywidePct: number
 }) {
   const c = n.capacity
   const pct = c.pct_built_std
@@ -49,8 +48,7 @@ export function Capacity({
       {/* the % built and its bar lead the page (RoomSummary); this section explains it (D28) */}
       <p className="explain">
         To get the share built, we add up the floor area of every building on lots where housing is allowed, counting each lot only up to its
-        own limit, and compare it with the most floor area zoning lets those lots have. Citywide the figure is{' '}
-        {fmtPct(citywidePct)}.
+        own limit, and compare it with the most floor area zoning lets those lots have.
         {overBuilt > 0.01 * (c.allowed_std_area ?? 0) &&
           ` Some buildings here are bigger than today’s zoning allows, usually because they went up under older rules (${fmtSqft(overBuilt)} more than their limits). They count as full, so that extra floor area doesn’t hide the room left on other lots.`}
       </p>
@@ -68,6 +66,13 @@ export function Capacity({
             <span className="stat-sub">more floor area allowed</span>
           </div>
         )}
+        {c.median_zone && (
+          <div className="stat">
+            <span className="stat-label">Typical zoning</span>
+            <span className="stat-value">{c.median_zone}</span>
+            <span className="stat-sub">the middle lot, by floor area allowed</span>
+          </div>
+        )}
         {transitShare != null && (
           <div className="stat">
             <span className="stat-label">Near transit</span>
@@ -76,6 +81,9 @@ export function Capacity({
           </div>
         )}
       </div>
+      {c.median_zone && c.median_zone_far != null && (
+        <TypicalZoning code={c.median_zone} far={c.median_zone_far} where={`in ${n.name}`} />
+      )}
       {transitShare != null && (
         <p className="explain">
           {transit! > 0 ? (
@@ -151,6 +159,10 @@ export function Capacity({
           {c.partly_residential_lots ? ` ${fmtInt(c.partly_residential_lots)} lots where housing is allowed on only part of the lot are left out.` : ''}
         </li>
         <li>Parks, cemeteries, transportation and utility sites, and NYCHA developments are left out.</li>
+        <li>
+          Typical zoning is the middle lot, counting each lot once whatever its size, and it names only the main
+          district; overlays and special districts can change what a lot may build.
+        </li>
         <li>
           "Near transit" uses the city's transit zone map, not the distance from each lot to a station. A few areas
           outside that zone have their own parking rules; they count as not near transit.

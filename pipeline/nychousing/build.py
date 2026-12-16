@@ -123,6 +123,8 @@ def nta_payload(con, code: str, years: list[int]) -> dict:
     )
 
     capacity = one(con, "SELECT * EXCLUDE (nta2020) FROM nta_capacity WHERE nta2020 = ?", [code]) or {}
+    # §3 typical zoning: the district of the middle counted lot
+    capacity.update(one(con, "SELECT median_zone, median_zone_far FROM nta_median_zone WHERE nta2020 = ?", [code]) or {})
 
     summary = {r["category"]: r for r in rows(con, "SELECT * EXCLUDE (nta2020) FROM nta_underused WHERE nta2020 = ?", [code])}
     underused_summary = [
@@ -268,9 +270,26 @@ def write_nearby(con) -> dict:
             key = f"{int(pt['x'] // NEAR_CELL_FT)}_{int(pt['y'] // NEAR_CELL_FT)}"
             cells.setdefault(key, {k: [] for k in kinds})[kind].append(pt)
     # §5 room to grow within the radius: built (counted up to the limit, D26) and allowed floor area of capacity-eligible lots,
-    # summed per 100-ft grid square (by lot center) as [gx, gy, built, allowed, lots, room], where room
+    # summed per 100-ft grid square (by lot center) as [gx, gy, built, allowed, lots, room, zones], where room
     # is unbuilt allowed floor area with over-built lots counted as 0 (D25); the browser
     # keeps squares whose center is within the radius. Same formula as a neighborhood (§3).
+    # zones (§3 typical zoning) is the square's lots by zoning district, flat [zone index, lots, ...],
+    # where the index points into meta.nearby.zones, ordered by the floor area ratio each district allows.
+    zones = con.execute(
+        """SELECT zonedist1, max(residfar) FROM lot_metrics WHERE capacity_eligible
+           GROUP BY 1 ORDER BY 2, 1"""
+    ).fetchall()
+    zone_index = {z: i for i, (z, _) in enumerate(zones)}
+    square_zones: dict[tuple[int, int], list[int]] = {}
+    for gx, gy, z, n in con.execute(
+        f"""
+        SELECT CAST(floor(x_2263 / {NEAR_CAP_FT}) AS INTEGER), CAST(floor(y_2263 / {NEAR_CAP_FT}) AS INTEGER),
+               zonedist1, count(*)
+        FROM lot_metrics WHERE capacity_eligible AND x_2263 IS NOT NULL
+        GROUP BY 1, 2, 3 ORDER BY 1, 2, 3
+        """
+    ).fetchall():
+        square_zones.setdefault((gx, gy), []).extend([zone_index[z], n])
     cap = con.execute(
         f"""
         SELECT CAST(floor(x_2263 / {NEAR_CAP_FT}) AS INTEGER) AS gx, CAST(floor(y_2263 / {NEAR_CAP_FT}) AS INTEGER) AS gy,
@@ -283,7 +302,9 @@ def write_nearby(con) -> dict:
     counts["capacity_squares"] = len(cap)
     for gx, gy, built, allowed, n, room in cap:
         key = f"{int(gx * NEAR_CAP_FT // NEAR_CELL_FT)}_{int(gy * NEAR_CAP_FT // NEAR_CELL_FT)}"
-        cells.setdefault(key, {k: [] for k in kinds}).setdefault("capacity", []).append([gx, gy, built, allowed, n, room])
+        cells.setdefault(key, {k: [] for k in kinds}).setdefault("capacity", []).append(
+            [gx, gy, built, allowed, n, room, square_zones.get((gx, gy), [])]
+        )
     out = WEB_DATA / "near"
     if out.exists():
         shutil.rmtree(out)
@@ -292,7 +313,10 @@ def write_nearby(con) -> dict:
         (out / f"{key}.json").write_text(json.dumps(c, separators=(",", ":")))
     size = sum(f.stat().st_size for f in out.iterdir())
     print(f"  nearby: {len(cells)} cells, {size / 1e6:.1f} MB, points {counts}")
-    return {"cell_ft": NEAR_CELL_FT, "capacity_ft": NEAR_CAP_FT, "points": counts}
+    return {
+        "cell_ft": NEAR_CELL_FT, "capacity_ft": NEAR_CAP_FT, "points": counts,
+        "zones": [[z, far] for z, far in zones],
+    }
 
 
 def main(argv: list[str]) -> None:

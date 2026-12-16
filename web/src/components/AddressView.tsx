@@ -15,9 +15,11 @@ import {
 import { BASEMAP, maplibregl, popup } from '../maplibre'
 import { ROOM_LEGEND, addRoomLayers, showRoom } from '../roomLayer'
 import { zoneLabel } from '../glossary'
-import { STAGE_COLOR, STALLED_COLOR, STALLED_LABEL, UNDERUSED_GROUP, UNDERUSED_GROUP_COLOR, UNDERUSED_GROUP_LABEL } from '../theme'
+import { STAGE_COLOR, UNDERUSED_GROUP, UNDERUSED_GROUP_COLOR, UNDERUSED_GROUP_LABEL } from '../theme'
 import type { LotDetail, Meta, NearAffordable, NearRezoning, NearZoningLot, NearbyCell, NtaIndexRow, StageKey } from '../types'
+import { medianZone } from '../zoneMedian'
 import { FastTrackNote, REZONING_STAGE, zapUrl } from './ZoningChanges'
+import { TypicalZoning } from './TypicalZoning'
 import { jumpTo } from '../jump'
 import { homesText, sizeFor } from '../homes'
 import { HomeSizeAssumption } from './Homes'
@@ -130,6 +132,7 @@ export function AddressView({ bbl, meta, index }: { bbl: string; meta: Meta; ind
           </fieldset>
           {near.state === 'error' && <p role="alert">We couldn't load nearby projects. Please try again.</p>}
           <NearbyStats near={nearby} radiusMi={radiusMi} meta={meta} />
+          {nearby && <NearbyZoning near={nearby} radiusMi={radiusMi} meta={meta} />}
           {nearby && <NearbyHomes near={nearby} radiusMi={radiusMi} meta={meta} bbl={bbl} />}
           <AddressMap lat={lat} lon={lon} bbl={bbl} radiusFt={radiusMi * FEET_PER_MILE} near={nearby} tiles={meta.tiles} />
         </section>
@@ -504,7 +507,7 @@ function LotSummary({
 
 function NearbyStats({ near, radiusMi, meta }: { near: NearbyCell | null; radiusMi: number; meta: Meta }) {
   const sum = (xs: { units: number }[]) => xs.reduce((a, p) => a + p.units, 0)
-  // D29: stalled projects stay on the list and the map but out of the total
+  // D29: stalled projects stay on the list but are left off the map and out of the total
   const active = near?.pipeline.filter((p) => !p.stalled) ?? []
   const stalled = near?.pipeline.filter((p) => p.stalled) ?? []
   const r = radiusMi === 0.25 ? '¼ mile' : radiusMi === 0.5 ? '½ mile' : '1 mile'
@@ -540,6 +543,14 @@ function NearbyStats({ near, radiusMi, meta }: { near: NearbyCell | null; radius
       </div>
     </div>
   )
+}
+
+// §3 typical zoning within the radius: the middle lot's district, from the same grid squares as room to grow
+function NearbyZoning({ near, radiusMi, meta }: { near: NearbyCell; radiusMi: number; meta: Meta }) {
+  const z = meta.nearby.zones ? medianZone(near.capacity.zones, meta.nearby.zones) : null
+  if (!z) return null
+  const r = radiusMi === 0.25 ? '¼ mile' : radiusMi === 0.5 ? '½ mile' : '1 mile'
+  return <TypicalZoning code={z.code} far={z.far} where={`within ${r}`} />
 }
 
 // D25: rough home counts within the radius, underused lots first, every lot as a ceiling
@@ -639,7 +650,7 @@ function NearbyTables({ near, meta, radiusMi }: { near: NearbyCell; meta: Meta; 
                   <th scope="row">{p.address ? titleCase(p.address) : '—'}</th>
                   <td>{p.type}</td>
                   <td>
-                    <span className="swatch" style={{ background: p.stalled ? STALLED_COLOR : STAGE_COLOR[p.stage] }} aria-hidden />{' '}
+                    {!p.stalled && <span className="swatch" style={{ background: STAGE_COLOR[p.stage] }} aria-hidden />}{' '}
                     {p.stalled ? `Stalled, not counted (was ${STAGE_LABEL[p.stage].toLowerCase()})` : STAGE_LABEL[p.stage]}
                   </td>
                   <td className="num">{fmtSigned(p.units)}</td>
@@ -762,7 +773,6 @@ function AddressMap({
       const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
       m.addSource('radius', { type: 'geojson', data: empty })
       m.addLayer({ id: 'radius-fill', type: 'fill', source: 'radius', paint: { 'fill-color': '#257de0', 'fill-opacity': 0.05 } })
-      m.addLayer({ id: 'radius-line', type: 'line', source: 'radius', paint: { 'line-color': '#191919', 'line-width': 1.5, 'line-dasharray': [2, 1] } })
       if (tiles) {
         m.addSource('lots', { type: 'vector', url: `pmtiles://${tiles.url}`, promoteId: 'bbl' })
         addRoomLayers(m, tiles)
@@ -777,6 +787,9 @@ function AddressMap({
           paint: { 'line-color': '#191919', 'line-width': 2.5 },
         })
       }
+      // the distance picked: a solid dark ring over the lots (a pale edge keeps it visible on dark blocks)
+      m.addLayer({ id: 'radius-edge', type: 'line', source: 'radius', paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.7 } })
+      m.addLayer({ id: 'radius-line', type: 'line', source: 'radius', paint: { 'line-color': '#191919', 'line-width': 3.5 } })
       for (const id of ['pipeline', 'recent', 'underused'] as const) {
         m.addSource(id, { type: 'geojson', data: empty })
         const ring = id === 'recent'
@@ -832,11 +845,11 @@ function AddressMap({
       properties,
     })
     ;(m.getSource('pipeline') as maplibregl.GeoJSONSource).setData(
-      fc((near?.pipeline ?? []).map((p) =>
+      fc((near?.pipeline ?? []).filter((p) => !p.stalled).map((p) =>
         pt(p.lon, p.lat, {
           title: p.address ? titleCase(p.address) : 'Unknown address',
-          body: `${p.type} · ${fmtSigned(p.units)} homes · ${p.stalled ? 'Stalled (no action in 3+ years, not counted)' : STAGE_LABEL[p.stage]} · ${fmtMiles(p.dist)} away`,
-          color: p.stalled ? STALLED_COLOR : STAGE_COLOR[p.stage],
+          body: `${p.type} · ${fmtSigned(p.units)} homes · ${STAGE_LABEL[p.stage]} · ${fmtMiles(p.dist)} away`,
+          color: STAGE_COLOR[p.stage],
           size: Math.abs(p.units),
         }),
       )),
@@ -872,7 +885,6 @@ function AddressMap({
     layer === 'pipeline'
       ? [
           ...(Object.keys(STAGE_LABEL) as StageKey[]).map((k) => ({ label: STAGE_LABEL[k], color: STAGE_COLOR[k] })),
-          ...(near?.pipeline.some((p) => p.stalled) ? [{ label: STALLED_LABEL, color: STALLED_COLOR }] : []),
           { label: 'Recent filing (not yet verified)', color: STAGE_COLOR.under_review, ring: true },
         ]
       : layer === 'capacity'
@@ -909,7 +921,7 @@ function AddressMap({
         <p className="map-hint" role="status">Showing whole blocks. Zoom in to see each lot.</p>
       )}
       <p className="source">
-        Dashed circle: the distance you picked.{' '}
+        Dark circle: the distance you picked.{' '}
         {layer === 'capacity'
           ? 'Each lot (or, zoomed out, each block) is shaded by how much of the floor area zoning allows is already built; darker = more room left. This is an estimate, not a zoning determination. Tap a lot for details.'
           : 'Larger dots = more homes or more unbuilt floor area. Tap a dot for details.'}

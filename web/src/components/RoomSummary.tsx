@@ -37,8 +37,7 @@ export function RoomSummary({ n, meta, index }: { n: Neighborhood; meta: Meta; i
             That ranks <strong>{ordinal(rank.rank)} of {fmtInt(rank.of)}</strong> neighborhoods for the share left to
             build (1st has the most left).
           </>
-        )}{' '}
-        Citywide the figure is {fmtPct(meta.citywide.pct_built_std)} built.
+        )}
       </p>
       <div
         className="meter"

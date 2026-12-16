@@ -7,8 +7,6 @@ import { zoneLabel } from '../glossary'
 import {
   CITY_OWNED_STROKE,
   STAGE_COLOR,
-  STALLED_COLOR,
-  STALLED_LABEL,
   UNDERUSED_GROUP,
   UNDERUSED_GROUP_COLOR,
   UNDERUSED_GROUP_LABEL,
@@ -33,16 +31,15 @@ function toFeatures(n: Neighborhood) {
   const pipeline: GeoJSON.FeatureCollection = {
     type: 'FeatureCollection',
     features: n.pipeline.projects
-      .filter((p) => p.lat != null && p.lon != null)
+      // stalled projects (D29) aren't counted, so they aren't drawn; they stay in the list below the totals
+      .filter((p) => !p.stalled && p.lat != null && p.lon != null)
       .map((p) => ({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [p.lon!, p.lat!] },
         properties: {
           title: p.address || 'Unknown address',
-          body: p.stalled
-            ? `${p.type} · ${fmtSigned(p.units)} homes · filed ${fmtDate(p.filed)} · stalled: no Buildings Department action since ${fmtDate(p.last_action)}, not counted`
-            : `${p.type} · ${fmtSigned(p.units)} homes · filed ${fmtDate(p.filed)}`,
-          color: p.stalled ? STALLED_COLOR : STAGE_COLOR[p.stage],
+          body: `${p.type} · ${fmtSigned(p.units)} homes · filed ${fmtDate(p.filed)}`,
+          color: STAGE_COLOR[p.stage],
           size: Math.abs(p.units),
         },
       })),
@@ -199,7 +196,6 @@ export function NeighborhoodMap({ n, tiles }: { n: Neighborhood; tiles: Meta['ti
     layer === 'pipeline'
       ? [
           ...n.pipeline.stages.map((s) => ({ label: s.label, color: STAGE_COLOR[s.stage] })),
-          ...(n.pipeline.projects.some((p) => p.stalled) ? [{ label: STALLED_LABEL, color: STALLED_COLOR }] : []),
           { label: 'Recent filing (not yet verified)', color: STAGE_COLOR.under_review, ring: true },
         ]
       : layer === 'capacity'

@@ -371,6 +371,29 @@ def nta_capacity(con: duckdb.DuckDBPyConnection) -> None:
     )
 
 
+def nta_median_zone(con: duckdb.DuckDBPyConnection) -> None:
+    """§3 typical zoning: the zoning district of the middle lot -> table nta_median_zone.
+
+    Counted lots (capacity_eligible) are lined up by the residential floor area ratio their district
+    allows (ResidFAR), least first, ties by district name; with an even count the lower of the two
+    middle lots is used.
+    """
+    con.execute(
+        """
+        CREATE OR REPLACE TABLE nta_median_zone AS
+        WITH r AS (
+            SELECT nta2020, zonedist1, residfar,
+                   row_number() OVER (PARTITION BY nta2020 ORDER BY residfar, zonedist1) AS i,
+                   count(*) OVER (PARTITION BY nta2020) AS n
+            FROM lot_metrics
+            WHERE capacity_eligible AND nta2020 IS NOT NULL
+        )
+        SELECT nta2020, zonedist1 AS median_zone, residfar AS median_zone_far
+        FROM r WHERE i = (n + 1) // 2
+        """
+    )
+
+
 def nta_underused(con: duckdb.DuckDBPyConnection) -> None:
     """§4 neighborhood underused-lot summary -> table nta_underused."""
     con.execute(
@@ -465,6 +488,7 @@ def run_all(con: duckdb.DuckDBPyConnection, cutoff: str) -> list[str]:
     lot_metrics(con)
     combined_sites(con)  # D24: may clear underused_category, so before nta_underused
     nta_capacity(con)
+    nta_median_zone(con)
     nta_underused(con)
     nta_rezone(con)
     built_by_year(con)

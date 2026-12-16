@@ -221,7 +221,7 @@ export default function App() {
             <MapErrorBoundary key={nta.code}>
               <NeighborhoodMap n={nta} tiles={meta.tiles} />
             </MapErrorBoundary>
-            <Capacity n={nta} meta={meta} index={index} citywidePct={meta.citywide.pct_built_std} />
+            <Capacity n={nta} meta={meta} index={index} />
             <Underused n={nta} meta={meta} />
             <Pipeline n={nta} meta={meta} />
             <ZoningChanges n={nta} meta={meta} />

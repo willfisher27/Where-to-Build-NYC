@@ -3,6 +3,7 @@ import { binLabels, binOf, quintiles } from '../compareScale'
 import { dataUrl } from '../data'
 import { BASEMAP, maplibregl } from '../maplibre'
 import { NOT_COUNTED, ROOM_BINS } from '../theme'
+import { ordinal, rankOf } from '../rank'
 import type { NtaIndexRow } from '../types'
 import { Legend } from './Common'
 
@@ -192,6 +193,8 @@ export function CompareMap({
   }, [map, shapes, borough, byCode])
 
   const t = tip && byCode.get(tip.code)
+  // Rank on the shaded measure, in the legend's order: least built first (most room left), most first otherwise.
+  const rank = t ? rankOf(index, t.code, metric.value, metric.key === 'pct_built_std' ? 'asc' : 'desc') : null
   return (
     <div className="compare-map">
       <div className="map-wrap">
@@ -208,6 +211,11 @@ export function CompareMap({
             <span>
               {t.non_residential ? 'Not ranked (mostly non-residential)' : `${metric.label}: ${metric.fmt(t)}`}
             </span>
+            {rank && (
+              <span>
+                {ordinal(rank.rank)} of {rank.of} neighborhoods ({metric.key === 'pct_built_std' ? '1st has the most left to build' : '1st has the most'})
+              </span>
+            )}
             <span className="map-tip-hint">{tip.tap ? 'Tap again to open' : 'Click to open'}</span>
           </div>
         )}
