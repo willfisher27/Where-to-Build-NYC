@@ -877,6 +877,11 @@ function AddressMap({
     m.setLayoutProperty('pipeline', 'visibility', layer === 'pipeline' ? 'visible' : 'none')
     m.setLayoutProperty('recent', 'visibility', layer === 'pipeline' ? 'visible' : 'none')
     m.setLayoutProperty('underused', 'visibility', layer === 'underused' ? 'visible' : 'none')
+    // Room to grow is shaded only inside the distance picked: lots (or blocks) any part of which is
+    // within the radius, so a lot the circle crosses is drawn whole. The map measures in meters.
+    const inRadius = ['<=', ['distance', { type: 'Point', coordinates: [lon, lat] }], radiusFt * 0.3048]
+    for (const id of ['room-blocks', 'room-lots'])
+      if (m.getLayer(id)) m.setFilter(id, inRadius as maplibregl.FilterSpecification)
     showRoom(m, layer === 'capacity')
     setZoom(m.getZoom())
   }, [loaded, near, layer, lat, lon, radiusFt])
@@ -923,7 +928,7 @@ function AddressMap({
       <p className="source">
         Dark circle: the distance you picked.{' '}
         {layer === 'capacity'
-          ? 'Each lot (or, zoomed out, each block) is shaded by how much of the floor area zoning allows is already built; darker = more room left. This is an estimate, not a zoning determination. Tap a lot for details.'
+          ? 'Inside the circle, each lot (or, zoomed out, each block) is shaded by how much of the floor area zoning allows is already built; darker = more room left. This is an estimate, not a zoning determination. Tap a lot for details.'
           : 'Larger dots = more homes or more unbuilt floor area. Tap a dot for details.'}
       </p>
     </div>
